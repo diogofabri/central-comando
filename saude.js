@@ -257,7 +257,8 @@ function htmlSaudeEtapas(s) {
   return `<section class="painel saude-resumo"><h2>${ico("activity")} Fluxo do monitor ${selo}</h2>
     <p class="meta">Checado ${quando(s.medido_em)} · ciclo de ${s.intervalo_min ?? 20} min. “Sem atividade” é esperado quando não há live ou leitura candidata. Esta checagem só observa; não altera controles nem envia ordens.</p>
     ${atrasado ? `<p class="saude-alerta">${ico("alert")} Sem atualização há mais de 60 minutos. Confira a tarefa <code>central-etapas</code> no VPS.</p>` : ""}</section>
-    ${Object.values(s.contextos ?? {}).map((c) => `<section class="painel"><h2>${esc(c.nome)}</h2><ul class="saude-etapas-lista">${(c.itens ?? []).map(htmlEtapa).join("")}</ul></section>`).join("")}
+    ${Object.values(s.contextos ?? {}).map((c) => `<section class="painel"><h2>${esc(c.nome)}</h2>${(c.grupos ?? [{ nome: "", itens: c.itens ?? [] }]).map((g) =>
+      `${g.nome ? `<h3 class="saude-etapas-grupo">${esc(g.nome)}</h3>` : ""}<ol class="saude-etapas-lista">${(g.itens ?? []).map(htmlEtapa).join("")}</ol>`).join("")}</section>`).join("")}
     <section class="painel"><h2>Banco único</h2><ul class="saude-etapas-lista">${htmlEtapa(s.banco ?? { etapa: "Banco único", estado: "sem_dados", detalhe: "Sem informação" })}</ul></section>`;
 }
 
