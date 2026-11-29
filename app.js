@@ -313,20 +313,21 @@ function fonteSupabase(cfg) {
       const comandosLog = await sb.from("monitor_comandos").select("*").gte("em", ha30d()).order("em").then(ok).catch(() => []);
       // auditor das lives (24/11/2026, auditoria.js): tabelas pequenas, uma linha por canal e dia; o relatório em texto e
       // as operações só são lidos ao abrir o modal de detalhes
-      const [auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados] = await Promise.all([
+      const [auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados, estrategias] = await Promise.all([
         sb.from("monitor_auditorias").select("id,contexto,dia,canal,fonte,motivo,situacao,etapa,progresso,erro,resultado,moeda,n_ordens,n_operacoes,perda_canal,perda_nossa,por_categoria,prints_video,duracao_s,iniciado_em,terminado_em,tempos")
           .gte("dia", ha30d().slice(0, 10)).order("dia", { ascending: false }).order("id").then(ok).catch(() => []),
         sb.from("monitor_auditoria_canal_dia").select("*").gte("dia", ha30d().slice(0, 10)).then(ok).catch(() => []),
         sb.from("monitor_melhorias").select("id,contexto,titulo,escopo,canal,padrao,categoria,ocorrencias,impacto,situacao,contradiz,aplicada_em,revertida_em,aplicada_canais,excluidos").order("id", { ascending: false }).then(ok).catch(() => []),
         sb.from("monitor_canais_perfil").select("*").then(ok).catch(() => []),
         sb.from("monitor_auditoria_aprendizados").select("*").order("id").then(ok).catch(() => []),
+        sb.from("monitor_estrategias").select("*").order("id").then(ok).catch(() => []),  // estrategias.js (29/11/2026)
       ]);
       return { projetos, pendentes, resolvidas, instrucoes, eventos, taxa: cambio[0]?.brl ?? 5, pausado: ctl.pausa === true,
                painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes, monitorItens, monitorSinais, monitorResultados,
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
                saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
-               auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados, auditorTrava: ctl["auditor:trava"] ?? null,
+               auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados, estrategias, auditorTrava: ctl["auditor:trava"] ?? null,
                auditorEstado: { bovespa: ctl["auditor:bovespa:estado"] ?? null, forex: ctl["auditor:forex:estado"] ?? null },
                auditorControle: { bovespa: ctl["auditor:bovespa"] ?? null, forex: ctl["auditor:forex"] ?? null },
                termometro: ctl["termometro:painel"] ?? null, cotacoes: ctl["cotacoes:sinais"] ?? null,
@@ -380,6 +381,16 @@ function fonteSupabase(cfg) {
     comandarModoCustos: (modo) => sb.from("controle").upsert({ chave: "modo_custos", valor: modo }).then(ok),
     comandarZoom: (ligar) => sb.from("controle").upsert({ chave: "zoom:ligado", valor: ligar }).then(ok),
     // auditor das lives (24/11/2026): o agendador do VPS lê controle.auditor:<mercado> a cada 10 min
+    // estratégias (29/11/2026): aprovar torna a proposta vigente e manda a vigente anterior do mesmo alvo ao histórico
+    decidirEstrategia: async (p, aprovar) => {
+      const agora = new Date().toISOString();
+      if (!aprovar) return sb.from("monitor_estrategias").update({ situacao: "recusada", decidido_em: agora }).eq("id", p.id).eq("situacao", "proposta").then(ok);
+      let q = sb.from("monitor_estrategias").select("id").eq("contexto", p.contexto).eq("fonte", p.fonte).eq("escopo", p.escopo).eq("situacao", "vigente");
+      q = p.item == null ? q.is("item", null) : q.eq("item", p.item);
+      const antiga = (await q.then(ok))?.[0];
+      if (antiga) await sb.from("monitor_estrategias").update({ situacao: "substituida", substituido_por: p.id }).eq("id", antiga.id).then(ok);
+      return sb.from("monitor_estrategias").update({ situacao: "vigente", decidido_em: agora, vigente_desde: agora, substitui_id: antiga?.id ?? null }).eq("id", p.id).eq("situacao", "proposta").then(ok);
+    },
     comandarAuditor: (ctx, ligar) => sb.from("controle").upsert({ chave: `auditor:${ctx}`, valor: { ligado: ligar, em: new Date().toISOString() } }).then(ok),
     // lê a lista do banco na hora de acrescentar: outra aba ou o celular pode ter gravado um comando entre as cargas
     // desde a migração 0020 o gatilho do banco registra toda mudança das chaves de comando: o dashboard não grava mais
@@ -520,6 +531,7 @@ function fonteDemo() {
       reparos: [{ mercado: "forex", titulo: "YouTube: nenhuma live nova abre", situacao: "pendente", resumo: "A chave da API do YouTube expirou; o resto foi corrigido.",
         pendente: "Gerar uma chave nova no Google Cloud e pôr no arquivo de ambiente do monitor.", mensagem: "Prossiga com o agente de reparo forex-abertura-youtube" }] },
     ...(typeof demoAuditoria === "function" ? demoAuditoria(agora) : {}),
+    ...(typeof demoEstrategias === "function" ? demoEstrategias(agora) : {}),
     consensoLigado: false,
     monitorOrdens: demoOrdens(agora),
     cotacoes: { atualizado_em: new Date(agora - 90e3).toISOString(), ativos: {
@@ -600,6 +612,10 @@ function fonteDemo() {
     async testarModelos() { s.modelosTeste = { em: new Date().toISOString() }; },
     async comandarZoom(ligar) { s.zoomLigado = ligar; },
     async comandarAuditor(ctx, ligar) { s.auditorControle = { ...(s.auditorControle ?? {}), [ctx]: { ligado: ligar } }; },
+    async decidirEstrategia(p, aprovar) {
+      s.estrategias = (s.estrategias ?? []).map((x) => x.id === p.id ? { ...x, situacao: aprovar ? "vigente" : "recusada", vigente_desde: new Date().toISOString() }
+        : aprovar && x.situacao === "vigente" && x.contexto === p.contexto && x.fonte === p.fonte && x.item === p.item ? { ...x, situacao: "substituida" } : x);
+    },
     async acrescentarComando(item) { s.comandosHistorico = [...(s.comandosHistorico ?? []), item]; },
     async comandarCorretora(id) { s.execucao.corretora = id; },
     aoMudar() {},
@@ -753,6 +769,7 @@ function rotaAtual() {
     const q = new URLSearchParams(h.split("?")[1] ?? ""), m = q.get("m");
     return doMonitor({ tipo: "historico", modo: MODOS_VALIDOS.has(m) ? m : "padrao", conta: q.get("c") === "real" ? "real" : "demo" });
   }
+  if (h.startsWith("#/estrategias")) return doMonitor({ tipo: "estrategias" });  // estrategias.js (29/11/2026)
   if (h.startsWith("#/auditoria")) return doMonitor({ tipo: "auditoria" });  // auditor das lives (auditoria.js, 24/11/2026)
   if (h.startsWith("#/comandos")) return doMonitor({ tipo: "comandos", fonte: new URLSearchParams(h.split("?")[1] ?? "").get("f") ?? undefined });
   const an = h.match(/^#\/(consolidado|agentes|tiktok|youtube|sites|tradingview|telegram)(?:\/([^/?]+))?/);
@@ -962,7 +979,7 @@ function htmlGrupoMonitor(rota, e) {
     ? fontesDoCtx().reduce((soma, f) => soma + sinaisVigentes(estado, f).filter((s) => !foraDaExecucao(s)).length, 0)
     : (estadoBruto?.monitorSinais ?? []).filter((s) => sinalAberto(s) && (ctxAtual === "todos" || ctxDe(s.fonte) === ctxAtual)).length;
   return `<div class="aba-grupo" data-menu="monitor"${menuMonitorAberto ? " data-aberto" : ""}>
-    <a class="aba" href="${hrefCtx(ctxAtual)}" ${["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria"].includes(rota.tipo) ? 'aria-current="page"' : ""} style="--cor:${cor("monitor")}"><i class="ponto"></i>Monitor${total ? `<span class="count">${total}</span>` : ""}</a>
+    <a class="aba" href="${hrefCtx(ctxAtual)}" ${["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias"].includes(rota.tipo) ? 'aria-current="page"' : ""} style="--cor:${cor("monitor")}"><i class="ponto"></i>Monitor${total ? `<span class="count">${total}</span>` : ""}</a>
     <button type="button" class="aba-seta" data-menu-seta aria-expanded="${menuMonitorAberto}" aria-controls="menu-monitor" aria-label="Fontes do monitor">${ico("chevron")}</button>
   </div>`;
 }
@@ -982,13 +999,14 @@ function htmlSubmenuMonitor(rota, e) {
     + `<li><a href="${hrefCtx(ctxM, "historico")}" ${rota.tipo === "historico" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Histórico</a></li>`
     + (CONTEXTOS[ctxM].termometro ? `<li><a href="${hrefCtx(ctxM, "termometro")}" ${rota.tipo === "termometro" ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Termômetro</a></li>` : "")
     + (typeof vistaAuditoria === "function" ? `<li><a href="${hrefCtx(ctxM, "auditoria")}" ${rota.tipo === "auditoria" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Auditoria</a></li>` : "")
+    + (typeof vistaEstrategias === "function" ? `<li><a href="${hrefCtx(ctxM, "estrategias")}" ${rota.tipo === "estrategias" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Estratégias${(estadoBruto?.estrategias ?? []).some((x) => x.contexto === ctxM && x.situacao === "proposta") ? ` <span class="est-conta">${(estadoBruto.estrategias).filter((x) => x.contexto === ctxM && x.situacao === "proposta").length}</span>` : ""}</a></li>` : "")
     + `<li><a href="${hrefCtx(ctxM, "comandos")}" ${rota.tipo === "comandos" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Comandos</a></li>`;
   return `<ul class="submenu" id="menu-monitor" aria-label="Contexto e fontes do monitor"${menuMonitorAberto ? " data-aberto" : ""}>${seletor}${itens}</ul>`;
 }
 
 // Faixa do contexto: diz em qual mercado e corretora a tela está (as telas do Forex e da Bovespa são parecidas)
 function htmlFaixaContexto(rota) {
-  if (!["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria"].includes(rota.tipo)) return "";
+  if (!["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias"].includes(rota.tipo)) return "";
   if (rota.tipo === "comparar") return `<p class="ctx-faixa" data-ctx="todos"><b>Todos</b><span>Forex × Bovespa lado a lado · ${rota.visao === "efetiva" ? "ordens executadas" : "placar teórico"} · resultado em R</span></p>`;
   const c = CONTEXTOS[ctxLente];
   const texto = ctxLente === "forex" ? `dados Capital.com · execução ${corretoraExec()}` : c.corretora;
@@ -3673,6 +3691,7 @@ function vistaComandos(foco) {
         <div class="meta"><span>O único lugar que liga, desliga e escolhe. Painel, Consolidado e as páginas das fontes só mostram o estado.</span></div>
       </div>
     </div>
+    ${typeof htmlEstDecisoes === "function" ? htmlEstDecisoes(ctxLente) : ""}
     ${blocoFontes}<div class="bloco"><h2>Modo de custos</h2><p class="meta">Standard usa Claude; No Money troca a leitura para Hy4, desliga a confirmação e o auditor.</p>${htmlModoCustos(e)}</div><div class="bloco"><h2>Leitura dos prints</h2><p class="meta">Troca o modelo usado na leitura das imagens (só este processo). O Sonnet continua na confirmação e nos agentes.</p>${htmlModeloLeitura(e)}</div>${blocoLeitura}${blocoExec}${blocoAgentes}${blocoMaquina}${htmlHistoricoComandos(8)}
   </main>`;
 }
@@ -4104,7 +4123,7 @@ function render(forcar = true) {
   rotaRenderizada = chaveRota(rota);
   if (nova) { histFiltro = "padrao"; histLimite = HIST_PASSO; histOrdem = { col: null, dir: -1 }; histAtivo = ""; histLado = ""; histOrigem = ""; listasAbertas.clear(); }  // cada página abre o histórico do início
   // contexto da tela (lente) e do menu: nas telas do monitor os dois coincidem; nas outras o menu segue o último contexto escolhido
-  const doMonitor = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria"].includes(rota.tipo);
+  const doMonitor = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias"].includes(rota.tipo);
   ctxLente = rota.tipo === "comparar" ? "todos" : doMonitor ? rota.ctx : "forex";
   ctxAtual = doMonitor ? (rota.tipo === "comparar" ? "todos" : rota.ctx) : ctxLembrado;
   estado = ctxLente === "todos" ? estadoBruto : lente(estadoBruto, ctxLente);
@@ -4132,7 +4151,7 @@ function render(forcar = true) {
   const vp = `${calcularVersaoPaineis(estadoBruto)}|${comPeriodo ? periodoDias : 30}|${comCategoria ? categoriaFiltro : ""}`;
   if (vp !== versaoPaineis) { versaoPaineis = vp; memoPaineis = new Map(); }
   let corpo = rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
-    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "historico" ? vistaHistorico(rota.modo, rota.conta) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta) : vistaGeral();
+    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "historico" ? vistaHistorico(rota.modo, rota.conta) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta) : vistaGeral();
   if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
   const app = document.getElementById("app");
   const abertos = nova ? null : new Map(detalhesComChave(app).map(([d, k]) => [k, d.open]));
@@ -4145,7 +4164,7 @@ function render(forcar = true) {
   prepararRolagens(app);
   restaurarMenu(focoMenu);
   abertos?.size && detalhesComChave(app).forEach(([d, k]) => { if (abertos.has(k)) d.open = abertos.get(k); });
-  document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
+  document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
   if (nova) {
     const main = app.querySelector("main");
     main.classList.add("entrada");
@@ -4353,6 +4372,13 @@ document.addEventListener("click", (ev) => {
     if (desfazerPrioridade) setTimeout(() => { if (desfazerPrioridade && Date.now() >= desfazerPrioridade.ate) { desfazerPrioridade = null; render(); } }, 8200);
     b.disabled = true; b.classList.add("ocupado");
     return agir(() => fonte.comandarPrioridade(modo), { texto: `Lives: ${(PRIORIDADES.find(([k]) => k === modo) ?? [0, modo])[1]}`, ctx: "todos" });
+  }
+  if (acao === "estrategia") {
+    const p = (estadoBruto?.estrategias ?? []).find((x) => String(x.id) === b.dataset.id), aprovar = b.dataset.decisao === "aprovar";
+    if (!p) return;
+    if (!confirm(`${aprovar ? "Aprovar" : "Recusar"} a proposta #${p.id}?\n\n${p.texto}`)) return;
+    b.disabled = true; b.classList.add("ocupado");
+    return agir(() => fonte.decidirEstrategia(p, aprovar), { texto: `Estratégia #${p.id} (${p.item ?? "regra geral de " + p.fonte}) ${aprovar ? "aprovada" : "recusada"}` });
   }
   if (acao === "auditor") {
     const ligar = b.dataset.ligar === "true", ctx = ctxLente;
