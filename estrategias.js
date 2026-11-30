@@ -32,6 +32,13 @@ function estAntesDepois(est, linhas) {
   return antes.n && depois.n ? { antes, depois } : null;
 }
 
+// regra de leitura (30/11/2026): o campo evidencia.leitura da particular vigente vai ao prompt da leitura dos prints do canal
+function htmlEstLeitura(est, onde) {
+  const t = est?.item ? est?.evidencia?.leitura : null;
+  if (!t) return "";
+  return `<details data-chave="est-lei-${onde}-${est.id}"><summary>${htmlBadge("info", "regra de leitura")} ${onde === "vig" ? "vai junto da leitura dos prints deste canal" : "passa a valer na leitura do canal se aprovada"}</summary><p class="est-ev">${esc(t)}</p></details>`;
+}
+
 function htmlEstProposta(p, comBotoes) {
   const [rot, cls] = EST_ORIGEM[p.origem] ?? [p.origem, "muted"];
   const ev = p.evidencia ?? {};
@@ -39,6 +46,7 @@ function htmlEstProposta(p, comBotoes) {
   return `<li class="est-prop"><div class="est-prop-txt"><b>${esc(p.texto)}</b>
       <span class="meta">${htmlBadge(cls, rot)} ${p.item ? esc(p.item) : "regra geral da fonte"}${medida ? ` · ${esc(medida)}` : ""} · proposta em ${estData(p.criado_em)} · #${p.id}</span>
       ${p.motivo ? `<span class="meta">${esc(p.motivo)}</span>` : ""}
+      ${htmlEstLeitura(p, "prop")}
       ${ev.exemplos ? `<details data-chave="est-ev-${p.id}"><summary>Exemplos da auditoria</summary><p class="est-ev">${esc(ev.exemplos)}</p></details>` : ""}</div>
     ${comBotoes ? `<div class="est-prop-acoes"><button class="btn pequeno" data-acao="estrategia" data-id="${p.id}" data-decisao="aprovar">${ico("check")} Aprovar</button>
       <button class="btn pequeno" data-acao="estrategia" data-id="${p.id}" data-decisao="recusar">${ico("x")} Recusar</button></div>` : ""}</li>`;
@@ -50,7 +58,7 @@ function htmlEstDecisoes(ctx) {
   if (!props.length) return "";
   const gerais = props.filter((p) => !p.item), itens = props.filter((p) => p.item);
   return `<section class="painel" aria-labelledby="h-cmd-est"><h2 id="h-cmd-est">${ico("bulb")} Propostas de estratégia (${props.length})</h2>
-    <p class="meta">Aprovar registra a proposta como a estratégia vigente do item (a anterior vai para o histórico). O registro não muda sozinho a leitura nem a execução: cada mudança no monitor continua sendo pedida a parte.</p>
+    <p class="meta">Aprovar registra a proposta como a estratégia vigente do item (a anterior vai para o histórico). O registro não muda a execução. Na leitura, só a proposta de um canal com o selo "regra de leitura" passa a valer: o texto dela vai junto da leitura dos prints daquele canal em até 10 minutos.</p>
     ${gerais.length ? `<h3 class="est-sub">Regra geral</h3><ul class="est-props">${gerais.map((p) => htmlEstProposta(p, true)).join("")}</ul>` : ""}
     ${itens.length ? `<details data-chave="est-cmd-itens"${gerais.length ? "" : " open"}><summary>Por canal, site ou agente (${itens.length})</summary><ul class="est-props">${itens.map((p) => htmlEstProposta(p, true)).join("")}</ul></details>` : ""}
   </section>`;
@@ -77,7 +85,7 @@ function vistaEstrategias(ctx) {
     return `<button class="btn pequeno" data-est-fonte="${x}" aria-pressed="${x === f}">${esc(FONTES[x])}${n ? ` <span class="est-conta" title="${n} proposta${n > 1 ? "s" : ""} em aberto">${n}</span>` : ""}</button>`;
   }).join("")}</div>`;
   const linha = (i) => `<tr><td class="esq"><b>${esc(i.nome)}</b></td>
-      <td class="esq est-txt">${i.est ? `${esc(i.est.texto)}<div class="meta">desde ${estData(i.est.vigente_desde)}</div>` : `<span class="meta">segue a regra geral</span>`}</td>
+      <td class="esq est-txt">${i.est ? `${esc(i.est.texto)}<div class="meta">desde ${estData(i.est.vigente_desde)}</div>${htmlEstLeitura(i.est, "vig")}` : `<span class="meta">segue a regra geral</span>`}</td>
       <td>${i.res.n || "—"}</td><td>${i.res.acerto == null ? "—" : `${Math.round(i.res.acerto * 100)}%`}</td><td>${estR(i.res.r)}</td>
       <td class="esq">${i.ad ? `${estR(i.ad.antes.r)} em ${i.ad.antes.n} → ${estR(i.ad.depois.r)} em ${i.ad.depois.n}` : `<span class="meta">—</span>`}</td>
       <td class="esq">${i.props.length ? htmlBadge("warning", `${i.props.length} proposta${i.props.length > 1 ? "s" : ""}`) : `<span class="meta">—</span>`}</td></tr>`;
