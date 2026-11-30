@@ -388,6 +388,7 @@ function vistaAuditoria(ctx) {
       ${htmlAudCanais(e, ctx, dia)}${htmlAudResumo(e, ctx, dia)}` : `<section class="painel"><p class="vazio">Nenhum dia auditado ainda neste mercado.</p></section>`}
     ${htmlAudComoAuditar(e, ctx)}
     ${htmlAudMelhorias(e, ctx)}
+    ${htmlAudConferencia(e, ctx)}
     ${htmlAudAntesDepois(e, ctx)}
     ${htmlAudAtrasados(e, ctx)}
   </main>`;
@@ -455,6 +456,44 @@ function htmlAudAntesDepois(e, ctx) {
     <p class="aud-nota">Nos canais do escopo de cada melhoria: ${AUD_JANELA_DIAS} dias antes da aplicação contra os dias depois, só dos dias auditados. Com menos de 10 operações depois é cedo para concluir; outras coisas mudam junto, então a diferença é indício, não prova.</p>
     <div class="rolagem"><table class="tabela vira-lista"><thead><tr><th scope="col" class="esq">Melhoria</th><th scope="col" class="esq">Antes</th><th scope="col" class="esq">Depois</th><th scope="col">Diferença</th></tr></thead>
       <tbody>${linhas}</tbody></table></div>
+  </section>`;
+}
+
+// Conferência das melhorias (30/11/2026): último passo da auditoria (auditor_conferencia.py). Medida pelos logs e pelo
+// banco, avaliação por IA validada contra o critério medido, e o que foi alterado. Só leitura.
+const AUD_VEREDITO = { manter: ["muted", "manter"], retirar_leitura: ["warning", "retirar a regra de leitura"], aprovar: ["good", "aprovar"], descartar: ["critical", "descartar"] };
+function htmlAudConferencia(e, ctx) {
+  const c = e.auditorConferencia?.[ctx];
+  if (!c) return "";
+  const brl = (v) => (v == null ? "—" : dinheiroSinal(v, "BRL") || "R$ 0,00");
+  const ac = c.acumulado ?? {}, st = ac.ordens_stop ?? {}, md = ac.medidas ?? {}, av = c.avaliacao;
+  const dia = c.dias?.[c.ultimo_dia] ?? {};
+  const alertas = (c.alertas ?? []).map((a) => `<li class="est-prop"><div class="est-prop-txt">${htmlBadge(a.nivel === "feito" ? "good" : a.nivel === "decidir" ? "info" : "warning", a.nivel === "feito" ? "feito" : a.nivel === "decidir" ? "decidir" : "atenção")} ${esc(a.texto)}</div></li>`).join("");
+  const lado = (j) => (j?.ordens ? `${brl(j.resultado)} <span class="meta">em ${audNum(j.ordens)} ordens · ${audNum(j.leitura_errada)} leituras erradas em ${audNum(j.auditadas)} auditadas</span>` : `<span class="meta">sem ordens</span>`);
+  const porId = Object.fromEntries((av?.itens ?? []).map((i) => [i.id, i]));
+  const linha = (id, nome, antes, depois, extra) => {
+    const i = porId[id], [cls, rot] = AUD_VEREDITO[i?.veredito] ?? ["muted", "sem avaliação"];
+    return `<tr><td class="esq"><b>${esc(nome)}</b><div class="meta">#${id}${extra ? ` · ${esc(extra)}` : ""}</div></td>
+      <td class="esq">${antes}</td><td class="esq">${depois}</td>
+      <td class="esq">${htmlBadge(cls, rot)}${i ? `<div class="meta">${esc(i.motivo)}</div><div class="meta">Critério: ${esc(i.criterio)}${i.pedido_recusado ? ` · a IA pediu "${esc(i.pedido_recusado)}", o critério não permite` : ""}</div>` : ""}</td></tr>`;
+  };
+  const vig = (c.vigentes ?? []).map((v) => linha(v.id, v.item ?? "Regra geral da fonte", lado(v.antes), lado(v.depois), `desde ${audDiaFmt(v.desde)}`)).join("");
+  const pen = (c.pendentes ?? []).map((p) => linha(p.id, `${p.item ?? "Geral"}: ${p.texto}`, `<span class="meta">pendente</span>`, `<span class="meta">reavaliar em ${audDiaFmt(p.reavaliar_em)}</span>`, "")).join("");
+  const acoes = (c.acoes ?? []).slice(-8).reverse().map((a) => `<li class="est-prop"><div class="est-prop-txt"><b>#${a.id} · ${esc(a.acao)}</b><span class="meta">${esc(quando(a.em))} · ${esc(a.texto)}</span></div></li>`).join("");
+  const canais = Object.entries(dia.canais_com_regra ?? {}).map(([k, v]) => `${esc(k)}: ${audNum(v.vezes)} leituras, ${audNum(v.sinais)} ${v.sinais === 1 ? "sinal" : "sinais"}${v.mudo ? " (lido e sem sinal)" : ""}`).join(" · ");
+  return `<section class="painel" aria-labelledby="h-aud-conf">
+    <h2 id="h-aud-conf">${ico("activity")} Conferência das melhorias</h2>
+    <p class="aud-nota">Último passo de cada rodada: mede as mudanças aplicadas e as propostas pendentes, e a IA diz o que manter ou mudar. Ela só consegue o veredito que o critério medido permite. Conferido até ${audDiaFmt(c.ultimo_dia)}; acumulado desde ${audDiaFmt(ac.desde)}.</p>
+    <div class="rolagem"><table class="tabela vira-lista"><thead><tr><th scope="col" class="esq">Mudança medida</th><th scope="col">Quantidade</th><th scope="col" class="esq">Resultado</th></tr></thead><tbody>
+      <tr><td class="esq"><b>Ordens stop de canais</b><div class="meta">ordem pendente do canal vira ordem stop</div></td><td>${audNum(st.executadas ?? 0)} executadas de ${audNum(st.enviadas ?? 0)}</td><td class="esq">${brl(st.resultado ?? 0)}</td></tr>
+      <tr><td class="esq"><b>Canceladas com o canal zerado</b><div class="meta">a nossa ordem ainda pendente</div></td><td>${audNum(ac.canceladas_canal_zerado ?? 0)}</td><td class="esq"><span class="meta">sem resultado: não executou</span></td></tr>
+      <tr><td class="esq"><b>Fechar a cópia quando o canal sai</b><div class="meta">só medida: nada é fechado</div></td><td>${audNum(md.n ?? 0)} medidas</td><td class="esq">${md.n ? `na medida ${brl(md.na_medida)} contra ${brl(md.final)} no fim <span class="meta">a favor em ${audNum(md.pregoes_a_favor)} de ${audNum(md.pregoes)} pregões</span>` : `<span class="meta">sem medidas ainda</span>`}</td></tr>
+    </tbody></table></div>
+    ${canais ? `<p class="aud-nota">Canais com regra de leitura em ${audDiaFmt(c.ultimo_dia)}: ${canais}.</p>` : ""}
+    ${alertas ? `<h3 class="est-sub">Pontos de atenção</h3><ul class="est-props">${alertas}</ul>` : ""}
+    ${av ? `<h3 class="est-sub">Avaliação da IA</h3><p class="aud-nota">${esc(av.resumo)}</p><p class="meta">${esc(av.modelo)} · ${esc(quando(av.em))}</p>` : `<p class="aud-nota">Sem avaliação da IA ainda.</p>`}
+    ${vig || pen ? `<div class="rolagem"><table class="tabela vira-lista"><thead><tr><th scope="col" class="esq">Estratégia</th><th scope="col" class="esq">14 dias antes</th><th scope="col" class="esq">Depois</th><th scope="col" class="esq">Veredito</th></tr></thead><tbody>${vig}${pen}</tbody></table></div>` : ""}
+    ${acoes ? `<details data-chave="aud-conf-acoes"><summary>O que a conferência alterou (${(c.acoes ?? []).length})</summary><ul class="est-props">${acoes}</ul></details>` : ""}
   </section>`;
 }
 
