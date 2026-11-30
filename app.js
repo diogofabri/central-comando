@@ -1524,7 +1524,7 @@ function htmlItemMonitor(i) {
 // classe do ativo → ícone do sistema (sem emoji nem bandeiras: um traço e um peso só)
 const MOEDAS = new Set(["EUR", "USD", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "CNH", "CNY", "MXN", "ZAR", "SEK", "NOK", "SGD", "HKD", "TRY", "PLN", "BRL"]);
 const METAIS = /^(XAU|XAG|XPT|XPD|COPPER|GOLD|SILVER)/, ENERGIA = /^(USOIL|UKOIL|WTI|BRENT|CRUDEOIL|NGAS|NATGAS)/, CRIPTO = /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE|LTC|DOT|AVAX|LINK|MATIC|TRX|TON)/;
-const INDICES = /^(NAS100|US100|NQ|US30|US500|SPX|GER40|DAX|UK100|FTSE|JP225|NIKKEI|FRA40|EU50|HK50|AUS200|IBOV|WIN|WDO|DXY)/;
+const INDICES = /^(NAS100|US100|NQ|MNQ|ES|MES|US30|US500|SPX|GER40|DAX|UK100|FTSE|JP225|NIKKEI|FRA40|EU50|HK50|AUS200|IBOV|WIN|WDO|DXY)/;
 function classeAtivo(sym) {
   const t = String(sym || "").toUpperCase();
   if (METAIS.test(t)) return "metal";
@@ -2950,7 +2950,7 @@ function situacaoDoHistorico(x, ordens) {
 // "recusada: preço 4013,2 já perto do stop 4012 (resta …)" e "… 3950,1 …" são o mesmo motivo: sem números nem parênteses
 // ativos que só executam na conta real (22/11/2026, decisão do Diogo): o NQ não existe no MT4 da demo; a recusa é esperada
 // e sai numa linha própria, fora do grupo "instrumento sem símbolo" (que aponta mapa faltando)
-const SO_CONTA_REAL = ["NQ"];
+const SO_CONTA_REAL = ["NQ", "MNQ", "ES", "MES"];
 const soContaReal = (t) => SO_CONTA_REAL.find((a) => new RegExp(`instrumento\\s+${a}\\s+sem`, "i").test(String(t ?? "")));
 const altcoinSemSimbolo = (t) => /instrumento\s+(?!BTC|ETH)[A-Z0-9]+USD[TC]\s+sem/i.test(String(t ?? ""));
 const motivoCurto = (t) => soContaReal(t) ? `${soContaReal(t)}: só na conta real (esperado: a demo não tem este ativo)`
@@ -3164,7 +3164,10 @@ const numerosDe = (t) => (String(t ?? "").match(/\d+(?:[.,]\d+)?/g) ?? []).map((
 const FX = 1000;
 const CONTRATOS = {
   XAUUSD: { un: 1, spread: 0.50 }, US100: { un: 0.01, spread: 1.8 },
-  NQ: { un: 0.01, spread: 1.8 },  // futuro do Nasdaq com vencimento (NQZ2026 na Capital.com: 1,8 em 17/11/2026, um retrato só)
+  NQ: { un: 0.01, spread: 1.8 },
+  MNQ: { un: 0.01, spread: 1.8 },  // 30/11/2026: micro do Nasdaq, mesmo preço do NQ; o teórico usa o mesmo lote base
+  ES: { un: 0.01, spread: 0.5 },   // futuro do S&P (ESZ2026 na Capital.com) [NV: spread a medir com spreads-tudo]
+  MES: { un: 0.01, spread: 0.5 },  // futuro do Nasdaq com vencimento (NQZ2026 na Capital.com: 1,8 em 17/11/2026, um retrato só)
   EURUSD: { un: FX, spread: 0.00007 }, GBPUSD: { un: FX, spread: 0.00013 }, AUDUSD: { un: FX, spread: 0.00006 }, NZDUSD: { un: FX, spread: 0.00015 },
   USDJPY: { un: FX, spread: 0.012, cota: 1 / 157 }, USDCHF: { un: FX, spread: 0.00014, cota: 1.22 }, USDCAD: { un: FX, spread: 0.0002, cota: 0.72 },
   EURJPY: { un: FX, spread: 0.018, cota: 1 / 157 }, GBPCHF: { un: FX, spread: 0.00024, cota: 1.22 }, GBPAUD: { un: FX, spread: 0.00018, cota: 0.70 },
