@@ -79,9 +79,9 @@ function modoNoCtx(modo) {
 // fontes que não são contêiner: rodam na sessão do Claude Code a cada N min (monitor_fontes.proxima_execucao)
 const FONTES_PERIODICAS = new Set(["agentes", "tradingview", "telegram"]);  // rodadas pelo executor (sem live): contador até a próxima rodada
 // ordem na lista: o que está acontecendo agora primeiro
-const ORDEM_ESTADO = { lendo: 0, conferindo: 0, espera: 1, sem_aba: 2, sem_slot: 3, gravando: 0, aberto: 0, analisando: 1, proximo: 1, fila: 2, lido: 2, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
+const ORDEM_ESTADO = { lendo: 0, conferindo: 0, espera: 1, sem_aba: 2, sem_slot: 3, bloqueio_youtube: 3, gravando: 0, aberto: 0, analisando: 1, proximo: 1, fila: 2, lido: 2, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
 const ROTULO_ESTADO = { lendo: "lendo agora", conferindo: "IA conferindo o sinal", espera: "aguardando a vez",
-  sem_aba: "na fila, sem aba", sem_slot: "sem slot disponível, aguardando", gravando: "capturando", analisando: "IA analisando", fila: "aguardando a vez", lido: "já analisado", offline: "offline",
+  sem_aba: "na fila, sem aba", sem_slot: "sem slot disponível, aguardando", bloqueio_youtube: "bloqueado pelo YouTube, nova tentativa em 60 min", gravando: "capturando", analisando: "IA analisando", fila: "aguardando a vez", lido: "já analisado", offline: "offline",
   desconhecido: "desconhecido", aberto: "sinal aberto", executado: "encerrado", bloqueado: "bloqueado",
   ao_vivo: "ao vivo", login_necessario: "pede login", proximo: "próximo", sem_sinal: "sem sinal", sem_dados: "sem dados",
   erro: "erro", expirado: "vencido" };
@@ -99,6 +99,8 @@ const SITUACAO_LIVE = {
   sem_aba: { cls: "critical", t: "na fila, sem aba", ordem: 4 },
   // 30/11/2026: no ar, mas fora do limite de abas (ou sem CPU/RAM): espera uma live de menos audiência sair
   sem_slot: { cls: "muted", t: "sem slot disponível, aguardando", ordem: 4.5 },
+  // 30/11/2026: o YouTube recusou a live mesmo com o roteiro (menu, avatar AO VIVO, duas recargas): 60 min de espera
+  bloqueio_youtube: { cls: "critical", t: "bloqueado pelo YouTube, nova tentativa em 60 min", ordem: 4.2 },
   lido: { cls: "muted", t: "já lido nesta volta", ordem: 5 },
   ao_vivo: { cls: "muted", t: "detectado", ordem: 6 },
 };
