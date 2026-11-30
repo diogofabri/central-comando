@@ -336,7 +336,9 @@ function fonteSupabase(cfg) {
                termometro: ctl["termometro:painel"] ?? null, cotacoes: ctl["cotacoes:sinais"] ?? null,
                audio: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("audio:")).map(([k, v]) => [k.slice(6), v === true])),
                loginFonte: { youtube: ctl["login:youtube"] ?? null, tiktok: ctl["login:tiktok"] ?? null },
-               categorias: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("categorias:")).map(([k, v]) => [k.slice(11), v?.nomes ?? {}])), loginPedido: { youtube: ctl["login:youtube:pedido"] === true },
+               categorias: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("categorias:")).map(([k, v]) => [k.slice(11), v?.nomes ?? {}])),
+               // canais e lives de Futuros e Minis publicados pelo monitor (30/11/2026): {youtube: {handle: "futuros"}, tiktok: …}
+               segmentosCanais: { youtube: ctl["segmentos:youtube"]?.canais ?? {}, tiktok: ctl["segmentos:tiktok"]?.canais ?? {} }, loginPedido: { youtube: ctl["login:youtube:pedido"] === true },
                consensoLigado: ctl["consenso:modo"] === true, monitorOrdens, monitorMaquinas, execucao: execucaoDoControle(ctl),
                execucaoBovespa: execucaoDoControle(ctl, "@bovespa"),
                // modo de cada máquina (controle.maquina:<nome>, gravado por `maquinas operar|leitura|aplicar`)
@@ -347,6 +349,8 @@ function fonteSupabase(cfg) {
                prioridade: ["bovespa", "forex"].includes(ctl["prioridade:navegadores"]) ? ctl["prioridade:navegadores"] : "normal",
                // categoria de canal que o YouTube do Forex lê (22/11/2026): controle.leitura:youtube = todos | robo | trader
                leituraYoutube: ["robo", "trader"].includes(ctl["leitura:youtube"]) ? ctl["leitura:youtube"] : "todos",
+               // segmento do Forex (30/11/2026): controle.segmento:forex = default | nasdaq | todos (lives e ordens)
+               segmentoForex: ["default", "nasdaq"].includes(ctl["segmento:forex"]) ? ctl["segmento:forex"] : "todos",
                modeloLeitura: ["hy4", "nemotron"].includes(ctl["modelo_leitura"]) ? ctl["modelo_leitura"] : "sonnet",
                modoCustos: ctl["modo_custos"] === "no_money" ? "no_money" : "standard",  // sem registro = standard (29/11/2026)
                // sala de análise pelo Zoom (22/11/2026): só `true` liga; o monitor publica o que fez por último
@@ -377,6 +381,7 @@ function fonteSupabase(cfg) {
     // prioridade dos navegadores entre Forex e Bovespa (lida pelas fontes de vídeo a cada ~10 s)
     comandarPrioridade: (modo) => sb.from("controle").upsert({ chave: "prioridade:navegadores", valor: modo }).then(ok),
     comandarLeituraYoutube: (modo) => sb.from("controle").upsert({ chave: "leitura:youtube", valor: modo }).then(ok),
+    comandarSegmentoForex: (modo) => sb.from("controle").upsert({ chave: "segmento:forex", valor: modo }).then(ok),
     comandarModeloLeitura: (modo) => sb.from("controle").upsert({ chave: "modelo_leitura", valor: modo }).then(ok),
     // Saúde dos modelos (27/11/2026): pedido manual de teste; o seguidor lê `modelos:teste` a cada minuto e publica
     // `modelos:saude` com tempo/erro de cada modelo. Sem este clique nenhuma chamada extra é feita.
@@ -610,6 +615,7 @@ function fonteDemo() {
     async pedirTroca(maquina) { s.maquinasPedido = { operar: maquina, em: new Date().toISOString() }; },
     async comandarPrioridade(modo) { s.prioridade = modo; },
     async comandarLeituraYoutube(modo) { s.leituraYoutube = modo; },
+    async comandarSegmentoForex(modo) { s.segmentoForex = modo; },
     async comandarModeloLeitura(modo) { s.modeloLeitura = modo; },
     async comandarModoCustos(modo) { s.modoCustos = modo; },
     async testarModelos() { s.modelosTeste = { em: new Date().toISOString() }; },
@@ -1875,6 +1881,15 @@ function htmlAoVivo(e) {
       itens = itens.filter((i) => categoriaDoItem(f, e, i) === leitura);
       foraDaLeitura = antes - itens.filter((i) => NO_AR.has(i.estado) || i.analisando).length;
     }
+    // segmento do Forex (30/11/2026): Default tira os Futuros e Minis; NASDAQ deixa só eles (YouTube e TikTok)
+    const seg = ctxLente === "forex" ? e.segmentoForex ?? "todos" : "todos";
+    if (seg !== "todos") {
+      const mapa = (e.segmentosCanais ?? {})[f] ?? {};
+      const futuros = (i) => mapa[String(i.item ?? "").toLowerCase()] === "futuros";
+      const antes = itens.filter((i) => NO_AR.has(i.estado) || i.analisando).length;
+      itens = itens.filter((i) => seg === "default" ? !futuros(i) : futuros(i));
+      foraDaLeitura += antes - itens.filter((i) => NO_AR.has(i.estado) || i.analisando).length;
+    }
     // ordem: o que está sendo lido agora, depois o que espera (a mais próxima da vez primeiro), depois o resto;
     // dentro de cada situação, quem tem mais espectadores
     const vivos = itens.filter((i) => NO_AR.has(i.estado) || i.analisando).map((i) => ({ i, s: situacaoDe(i) }))
@@ -1900,7 +1915,8 @@ function htmlAoVivo(e) {
     const avisos = [semPrio ? `<span>Prioridade ${esc(CONTEXTOS[e.prioridade]?.nome ?? e.prioridade)}: este mercado fica com 1 live aberta</span>` : "",
       login ? htmlBadge("critical", `${login} pede${login > 1 ? "m" : ""} login`, "alert") : "",
                     desc ? `<span title="o detector não conseguiu dizer se está no ar">${desc} sem resposta</span>` : "",
-                    foraDaLeitura ? `<span title="a chave de leitura do YouTube está em ${ROT_LEITURA[leitura]} (página Comandos)">lendo ${ROT_LEITURA[leitura]}: ${foraDaLeitura} outra${foraDaLeitura > 1 ? "s" : ""} no ar fora da leitura</span>` : ""].join("");
+                    foraDaLeitura ? (() => { const filtros = [ROT_LEITURA[leitura], seg !== "todos" ? `segmento ${ROTULO_SEGMENTO[seg]}` : ""].filter(Boolean).join(", ");
+                      return `<span title="chaves de leitura do YouTube na página Comandos: ${esc(filtros)}">lendo ${esc(filtros)}: ${foraDaLeitura} outra${foraDaLeitura > 1 ? "s" : ""} no ar fora da leitura</span>`; })() : ""].join("");
     return `<div class="cartao"><div class="titulo"><span class="nome-fonte">${FONTES[f]}</span> <span class="count">${vivos.length}</span></div>
       <div class="meta"><span>${(() => { const qual = foraDaLeitura || (f === "youtube" && leitura !== "todos") ? (leitura === "trader" ? " de traders" : " de robôs") : "";
         return vivos.length ? `${vivos.length} de ${itens.length} canais${qual} no ar` : `nenhum dos ${itens.length} canais${qual} no ar`; })()}</span>${avisos}</div>
@@ -2195,6 +2211,19 @@ function htmlLeituraYoutube(e) {
   const atual = e.leituraYoutube ?? "todos";
   return `<span class="segmentado" role="group" aria-label="Canais que o YouTube lê"><span class="seg-rot">YouTube lê</span>${LEITURAS_YOUTUBE.map(([k, rot, dica]) =>
     `<button type="button" data-acao="leitura-youtube" data-modo="${k}" aria-pressed="${k === atual}" title="${esc(`${dica} Vale em segundos para as próximas lives; as já abertas saem ao fim da passagem.`)}">${rot}</button>`).join("")}</span>`;
+}
+
+// Segmento do Forex (30/11/2026, pedido do Diogo): Default | NASDAQ | All. Vale para as lives que o YouTube e o TikTok
+// do Forex abrem (canal marcado "futuros" na lista ou live com título de NQ/ES/DAX/futures = Futuros e Minis ES/NQ) e
+// para as ordens da ponte do Forex (pelo ativo do sinal: NQ/MNQ). O placar teórico continua medindo todos os sinais.
+const SEGMENTOS_FOREX = [["default", "Default", "Commodities, cripto, forex, US30 e US100 à vista: os canais de Futuros e Minis (NQ, ES, DAX, Dow) não abrem e sinal de NQ/MNQ não vira ordem."],
+  ["nasdaq", "NASDAQ", "Futuros e Minis ES/NQ: abrem só os canais de futuros (NQ, ES, DAX, Dow, inclusive os que também operam ouro) e só sinal de NQ/MNQ vira ordem."],
+  ["todos", "All", "Tudo: todas as lives abrem e todo sinal pode virar ordem (com o símbolo existindo na corretora)."]];
+const ROTULO_SEGMENTO = { default: "Default", nasdaq: "NASDAQ", todos: "All" };
+function htmlSegmentoForex(e) {
+  const atual = e.segmentoForex ?? "todos";
+  return `<span class="segmentado" role="group" aria-label="Segmento do Forex"><span class="seg-rot">Operar</span>${SEGMENTOS_FOREX.map(([k, rot, dica]) =>
+    `<button type="button" data-acao="segmento-forex" data-modo="${k}" aria-pressed="${k === atual}" title="${esc(`${dica} Vale em segundos para as próximas lives e ordens; o que já está aberto segue até o fim.`)}">${rot}</button>`).join("")}</span>`;
 }
 
 const MODELOS_LEITURA = [["sonnet", "Sonnet", "Claude Sonnet (assinatura/API)."], ["hy4", "Hy4", "OpenCode Hy4-flash-free (grátis, ~5s)."], ["nemotron", "Nemotron", "OpenCode Nemotron 3.5 Super VL (grátis, lento)."]];
@@ -3607,7 +3636,7 @@ function htmlEstadoComandos(e) {
   const fx = ctxLente === "forex", pri = (PRIORIDADES.find(([k]) => k === (e.prioridade ?? "normal")) ?? PRIORIDADES[1])[1];
   const leitura = { todos: "tudo", robo: "só robôs", trader: "só traders" }[e.leituraYoutube ?? "todos"];
   const partes = [`Lives: <b>${pri}</b>`];
-  if (fx) partes.push(`YouTube lê: <b>${leitura}</b>`, `Consenso <b>${e.consensoLigado ? "ligado" : "desligado"}</b>`,
+  if (fx) partes.push(`YouTube lê: <b>${leitura}</b>`, `Operar: <b>${ROTULO_SEGMENTO[e.segmentoForex ?? "todos"]}</b>`, `Consenso <b>${e.consensoLigado ? "ligado" : "desligado"}</b>`,
     `Sala do Zoom <b>${e.zoomLigado === true ? "ligada" : "desligada"}</b>`, `Ordens novas: <b>${esc(NOME_CORRETORA_FX[e.execucao?.corretora ?? "capitalcom"])}</b>`);
   return `<p class="meta estado-comandos" aria-label="Estado dos comandos do monitor">${partes.map((x) => `<span>${x}</span>`).join("")}
     <a class="btn pequeno" href="${hrefCtx(ctxLente, "comandos")}">${ico("power")} Comandos</a></p>`;
@@ -3670,6 +3699,7 @@ function vistaComandos(foco) {
     <dl class="cmd-lista">
       ${cmd("Prioridade das lives", "Quem fica com a máquina quando não dá para abrir tudo. Troca sozinha nos dias de pregão: Bovespa às 08:45 e Forex às 18:30 de Brasília.", htmlPrioridade(e))}
       ${fx ? cmd("Canais do YouTube", "Quais categorias da lista abrem live: todas, só os robôs ou só os traders ao vivo.", htmlLeituraYoutube(e)) : ""}
+      ${fx ? cmd("Segmento do Forex", "Default = commodities, cripto, forex, US30 e US100; NASDAQ = Futuros e Minis ES/NQ (NQ, ES, DAX, Dow); All = tudo. Vale para as lives do YouTube e do TikTok e para as ordens novas.", htmlSegmentoForex(e)) : ""}
       ${fx ? cmd("Consenso", "Ligado: só sai sinal quando vários canais concordam. Desligado: cada canal gera o seu sinal.",
         `<button class="btn pequeno" data-acao="consenso" data-ligar="${!e.consensoLigado}" aria-pressed="${e.consensoLigado ? "true" : "false"}">${ico("radio")} Consenso: ${e.consensoLigado ? "ligado" : "desligado"}</button>`) : ""}
       ${fx ? cmd("Sala do Zoom", "Sala de análise em teste: seg a sex 09:15–11:15 e seg a qui a partir das 20:00 (Brasília). Ligada, o monitor entra e guarda prints.", htmlBotaoZoom(e)) : ""}
@@ -4228,6 +4258,7 @@ function comandosDoLog(linhas) {
     else if (l.chave === "prioridade:navegadores") item(`Lives: ${(PRIORIDADES.find(([k]) => k === d) ?? [0, d])[1]}`,
       { ctx: "todos", auto: autos.some((x) => Math.abs(x - new Date(l.em).getTime()) < 15e3) });
     else if (l.chave === "zoom:ligado") item(`Sala do Zoom ${d === true ? "ligada" : "desligada"}`, { ctx: "forex" });
+    else if (l.chave === "segmento:forex") item(`Forex opera: ${ROTULO_SEGMENTO[d] ?? d}`, { ctx: "forex" });
     else if (l.chave === "execucao:corretora") item(`Ordens novas do Forex na ${NOME_CORRETORA_FX[d] ?? d}`, { ctx: "forex" });
     else if (l.chave === "agentes:self_learning") item(`Self-learning ${d === false ? "pausado" : "retomado"}`, { ctx: "forex", fonte: "agentes" });
     else if (l.chave === "maquinas:pedido") { if (d?.alvo) item(`Monitor passa a operar no ${NOME_MAQUINA[d.alvo] ?? d.alvo}`, { ctx: "todos" }); }
@@ -4395,6 +4426,13 @@ document.addEventListener("click", (ev) => {
     if (ligar && !confirm("Ligar o monitor da sala do Zoom? Nos horários da sala (seg a sex 09:15–11:15 e seg a qui a partir das 20:00, Brasília) o Chrome do monitor entra com a sua conta e guarda um print a cada 30 s, só no VPS. O seu nome aparece na lista de participantes, e você pode não conseguir entrar ao mesmo tempo com o mesmo link.")) return;
     b.disabled = true; b.classList.add("ocupado");
     return agir(() => fonte.comandarZoom(ligar), { texto: `Sala do Zoom ${ligar ? "ligada" : "desligada"}` });
+  }
+  if (acao === "segmento-forex") {
+    const modo = b.dataset.modo;
+    if (ctxLente !== "forex" || modo === (estado.segmentoForex ?? "todos")) return;
+    if (modo !== "todos" && !confirm(`O Forex passa a operar só ${modo === "nasdaq" ? "Futuros e Minis ES/NQ (NASDAQ)" : "o Default (commodities, cripto, forex, US30 e US100)"}? As outras lives do YouTube e do TikTok param de abrir e os outros sinais não viram ordem (seguem no placar teórico). O que já está aberto continua.`)) return;
+    b.disabled = true; b.classList.add("ocupado");
+    return agir(() => fonte.comandarSegmentoForex(modo), { texto: `Forex opera: ${ROTULO_SEGMENTO[modo]}`, fonte: "youtube" });
   }
   if (acao === "leitura-youtube") {
     const modo = b.dataset.modo;
