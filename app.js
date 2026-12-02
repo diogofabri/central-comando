@@ -34,6 +34,20 @@ function lembrarContexto(c) {
 }
 const fontesDoCtx = () => CONTEXTOS[ctxLente]?.fontes ?? Object.keys(FONTES);
 
+// ---------- ambientes (02/12/2026, decisão do Diogo): DEMO (VPS, schema public) e REAL (PC dele, schema real) ----------
+// O ambiente é o 1.º nível do monitor: cada página lê só o schema do ambiente escolhido e nada se soma entre os dois
+// (fora da página Comparar ambientes). Na URL o Real leva o prefixo #/real/…; sem prefixo vale o Demo (links antigos).
+// `estadoOutroBruto` = o estado do OUTRO ambiente, carregado só quando a tela precisa dele (ambiente.js).
+let ambAtual = "demo", ambLembrado = "demo", estadoOutroBruto = null;
+try { if (localStorage.getItem("monitor-amb") === "real") ambLembrado = "real"; } catch { /* sem armazenamento: Demo */ }
+if (!location.hash || location.hash === "#" || location.hash === "#/") ambAtual = ambLembrado;
+function definirAmbiente(a) {
+  if (a === ambAtual) return false;
+  ambAtual = ambLembrado = a;
+  try { localStorage.setItem("monitor-amb", a); } catch { /* ok */ }
+  return true;
+}
+
 // A "lente": o resto do dashboard compara `fonte === "youtube"` em dezenas de lugares. Em vez de mexer em todos, cada contexto
 // enxerga o estado só com as linhas dele e com o sufixo "@contexto" tirado do nome da fonte.
 function lente(bruto, ctx) {
@@ -235,9 +249,19 @@ function calcularProjeto(id, e) {
 
 function fonteSupabase(cfg) {
   // implicit: o link do e-mail traz a sessão na URL e funciona mesmo aberto em outra aba/navegador
-  const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+  const sbRaiz = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
     auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true },
   });
+  // 02/12/2026: as tabelas do monitor e o `controle` existem nos dois schemas (public = Demo, real = Real). `sbDe`
+  // devolve o mesmo cliente com o `from` apontado para o schema do ambiente; a central (projetos, decisões, eventos,
+  // lançamentos) fica sempre no public. `sb` segue o ambiente da tela; a carga usa o ambiente pedido.
+  const DO_AMBIENTE = (nome) => nome === "controle" || String(nome).startsWith("monitor_");
+  const sbDe = (amb) => new Proxy(sbRaiz, { get(t, p) {
+    if (p === "from") return (nome) => (amb() === "real" && DO_AMBIENTE(nome) ? t.schema("real").from(nome) : t.from(nome));
+    const v = t[p];
+    return typeof v === "function" ? v.bind(t) : v;
+  } });
+  const sb = sbDe(() => ambAtual);
   const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
   // O Supabase devolve no máximo 1.000 linhas por consulta, sem avisar (21/11/2026): o dashboard via só as 1.000 ordens
   // mais ANTIGAS (544 fechadas e todas as vivas de fora) e só os 1.000 resultados mais novos (~3 dias em vez de 30).
@@ -259,38 +283,44 @@ function fonteSupabase(cfg) {
     // A lista devolvida é o MESMO objeto enquanto nada muda: é o que deixa guardar os painéis entre redesenhos.
     const cacheTabelas = {};
     const RECARGA_COMPLETA_MS = 10 * 60e3, FOLGA_MS = 90e3;
-    async function incremental(nome, chaveDe, base, ordenar) {
-      const c = cacheTabelas[nome];
+    async function incremental(nome, chaveDe, base, ordenar, sbLocal = sb, amb = ambAtual) {
+      const lista = await incrementalCru(nome, chaveDe, base, ordenar, sbLocal, amb);
+      // a versão leva o ambiente: trocar de ambiente nunca reaproveita painel calculado com os dados do outro
+      if (amb === ambAtual) versaoTabelas[nome] = `${amb}:${cacheTabelas[`${amb}:${nome}`]?.versao ?? 0}`;
+      return lista;
+    }
+    async function incrementalCru(nome, chaveDe, base, ordenar, sbLocal, amb) {
+      const kc = `${amb}:${nome}`;
+      const c = cacheTabelas[kc];
       const completa = async () => {
         const linhas = await todas(() => base().order("mudou_em").order(nome === "monitor_ordens" ? "id" : "fonte").order(nome === "monitor_ordens" ? "id" : "sinal_id"))
-          .catch(() => { cacheTabelas[nome] = { semColuna: true }; return todas(() => base().order(nome === "monitor_ordens" ? "id" : "fonte").order(nome === "monitor_ordens" ? "id" : "sinal_id")); });
-        const antes = cacheTabelas[nome], semColuna = antes?.semColuna === true || !linhas.some((l) => l.mudou_em);
+          .catch(() => { cacheTabelas[kc] = { semColuna: true }; return todas(() => base().order(nome === "monitor_ordens" ? "id" : "fonte").order(nome === "monitor_ordens" ? "id" : "sinal_id")); });
+        const antes = cacheTabelas[kc], semColuna = antes?.semColuna === true || !linhas.some((l) => l.mudou_em);
         const mapa = new Map(linhas.map((l) => [chaveDe(l), l]));
         const igual = !!c?.lista && c.lista.length === linhas.length && linhas.every((l) => c.mapa.get(chaveDe(l))?.mudou_em === l.mudou_em && l.mudou_em);
         const lista = igual ? c.lista : [...linhas].sort(ordenar);
         const cursor = linhas.reduce((m, l) => (l.mudou_em > m ? l.mudou_em : m), "");
-        cacheTabelas[nome] = { mapa, lista, cursor, completaEm: Date.now(), semColuna, versao: (c?.versao ?? 0) + (igual ? 0 : 1) };
-        versaoTabelas[nome] = cacheTabelas[nome].versao;
+        cacheTabelas[kc] = { mapa, lista, cursor, completaEm: Date.now(), semColuna, versao: (c?.versao ?? 0) + (igual ? 0 : 1) };
         return lista;
       };
       if (!c?.lista || c.semColuna || !c.cursor || Date.now() - c.completaEm > RECARGA_COMPLETA_MS) return completa();
       try {
         const desde = new Date(new Date(c.cursor).getTime() - FOLGA_MS).toISOString();
-        const novas = await todas(() => sb.from(nome).select("*").gte("mudou_em", desde).order("mudou_em").order(nome === "monitor_ordens" ? "id" : "fonte").order(nome === "monitor_ordens" ? "id" : "sinal_id"));
+        const novas = await todas(() => sbLocal.from(nome).select("*").gte("mudou_em", desde).order("mudou_em").order(nome === "monitor_ordens" ? "id" : "fonte").order(nome === "monitor_ordens" ? "id" : "sinal_id"));
         const mudou = novas.filter((l) => c.mapa.get(chaveDe(l))?.mudou_em !== l.mudou_em);
         if (!mudou.length) return c.lista;
         mudou.forEach((l) => c.mapa.set(chaveDe(l), l));
         c.lista = [...c.mapa.values()].sort(ordenar);
         c.cursor = mudou.reduce((m, l) => (l.mudou_em > m ? l.mudou_em : m), c.cursor);
         c.versao += 1;
-        versaoTabelas[nome] = c.versao;
         return c.lista;
       } catch (e) { return completa(); }
     }
   return {
     demo: false,
     sb,
-    async carregar() {
+    async carregar(amb = ambAtual) {
+      const sb = sbDe(() => amb);  // toda leitura desta carga vai ao schema do ambiente pedido
       const [projetos, pendentes, resolvidas, instrucoes, eventos, cambio, controle, monitorFontes, monitorItens, monitorSinais, monitorResultados, kpis, lancamentos, monitorOrdens, monitorMaquinas] = await Promise.all([
         sb.from("v_estado_projetos").select("*").order("id").then(ok),
         sb.from("decisoes").select("*").eq("status", "pendente").order("impacto", { ascending: false }).order("prazo").then(ok),
@@ -304,15 +334,20 @@ function fonteSupabase(cfg) {
         sb.from("monitor_sinais").select("*").order("desde", { ascending: false }).then(ok),
         incremental("monitor_resultados", (r) => `${r.fonte}|${r.sinal_id}`,
           () => sb.from("monitor_resultados").select("*").gte("resolvido_em", ha30d()),
-          (a, b) => new Date(b.resolvido_em ?? 0) - new Date(a.resolvido_em ?? 0) || String(a.fonte).localeCompare(String(b.fonte)) || a.sinal_id - b.sinal_id),
+          (a, b) => new Date(b.resolvido_em ?? 0) - new Date(a.resolvido_em ?? 0) || String(a.fonte).localeCompare(String(b.fonte)) || a.sinal_id - b.sinal_id, sb, amb),
         sb.from("kpis").select("data,projeto_id,kpi,valor").order("data", { ascending: false }).limit(600).then(ok),
         sb.from("v_lancamentos_usd").select("data,projeto_id,tipo,valor,moeda,valor_usd,descricao").order("data", { ascending: false }).limit(600).then(ok),
         // ordens da ponte do MT5 (migração 0011); sem a tabela ainda, a página segue só com o placar teórico
-        incremental("monitor_ordens", (o) => String(o.id), () => sb.from("monitor_ordens").select("*").gte("criado_em", ha30d()), (a, b) => a.id - b.id).catch(() => []),
+        incremental("monitor_ordens", (o) => String(o.id), () => sb.from("monitor_ordens").select("*").gte("criado_em", ha30d()), (a, b) => a.id - b.id, sb, amb).catch(() => []),
         // máquina dona de cada fonte (Mac × VPS, migração 0006): renovada a cada passagem do monitor
         sb.from("monitor_maquinas").select("fonte,maquina,visto_em").then(ok).catch(() => []),
       ]);
       const ctl = Object.fromEntries(controle.map((c) => [c.chave, c.valor]));
+      if (amb === "real") {  // a pausa geral, o painel dos projetos e a saúde da assinatura são comuns: sempre do public
+        const comuns = await sbRaiz.from("controle").select("chave,valor")
+          .in("chave", ["pausa", "painel", "saude:painel", "saude:etapas", "saude:folga", "modelos:saude", "modelos:teste"]).then(ok).catch(() => []);
+        comuns.forEach((c) => { ctl[c.chave] = c.valor; });
+      }
       // mudanças de comando gravadas pelo gatilho do banco (migração 0020); sem a tabela, só as registradas à mão
       const comandosLog = await sb.from("monitor_comandos").select("*").gte("em", ha30d()).order("em").then(ok).catch(() => []);
       // auditor das lives (24/11/2026, auditoria.js): tabelas pequenas, uma linha por canal e dia; o relatório em texto e
@@ -326,7 +361,9 @@ function fonteSupabase(cfg) {
         sb.from("monitor_auditoria_aprendizados").select("*").order("id").then(ok).catch(() => []),
         sb.from("monitor_estrategias").select("*").order("id").then(ok).catch(() => []),  // estrategias.js (29/11/2026)
       ]);
-      return { projetos, pendentes, resolvidas, instrucoes, eventos, taxa: cambio[0]?.brl ?? 5, pausado: ctl.pausa === true,
+      return { pcLoginPedido: ctl["pc:login:pedido"] ?? null, pcEstado: ctl["pc:estado"] ?? null, pcMonitores: ctl["pc:monitores"] && typeof ctl["pc:monitores"] === "object" ? ctl["pc:monitores"] : {},
+               ambiente: amb, canaisLigados: ctl["canais:ligados"] && typeof ctl["canais:ligados"] === "object" ? ctl["canais:ligados"] : {},
+               projetos, pendentes, resolvidas, instrucoes, eventos, taxa: cambio[0]?.brl ?? 5, pausado: ctl.pausa === true,
                painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes, monitorItens, monitorSinais, monitorResultados,
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
@@ -365,7 +402,39 @@ function fonteSupabase(cfg) {
       sb.rpc("decidir", { p_id: id, p_status: status, p_resposta: resposta || null, p_canal: "dashboard" }).then(ok),
     instruir: (projeto, texto) =>
       sb.from("instrucoes").insert({ projeto_id: projeto || null, texto, origem: "dashboard" }).then(ok),
-    pausar: (valor) => sb.from("controle").upsert({ chave: "pausa", valor }).then(ok),
+    pausar: (valor) => sbRaiz.from("controle").upsert({ chave: "pausa", valor }).then(ok),  // a pausa é global: sempre no public
+    // Ambiente real (02/12/2026): um interruptor por canal. A lista `canais:ligados` do schema real é o que o PC lê
+    // (monitor_lives/habilitados.py) e o que a ponte da conta real executa. Sempre no schema real, em qualquer tela.
+    comandarCanalReal: async (fonteCtx, canais, ligar) => {
+      const r = sbRaiz.schema("real");
+      const atual = (await r.from("controle").select("valor").eq("chave", "canais:ligados").then(ok))?.[0]?.valor ?? {};
+      const lista = new Set(Array.isArray(atual[fonteCtx]) ? atual[fonteCtx] : []);
+      canais.forEach((c) => (ligar ? lista.add(c) : lista.delete(c)));
+      return r.from("controle").upsert({ chave: "canais:ligados", valor: { ...atual, [fonteCtx]: [...lista].sort() } }).then(ok);
+    },
+    definirCanaisReais: (valor) => sbRaiz.schema("real").from("controle").upsert({ chave: "canais:ligados", valor }).then(ok),
+    // Monitores do PC (02/12/2026): o seguidor do PC (monitor_lives/controle_pc.py, a cada minuto) lê `pc:monitores`, liga
+    // ou desliga cada um e publica `pc:estado`. O login só abre a janela no PC; a senha nunca passa por aqui.
+    comandarMonitorPc: async (id, ligar) => {
+      const r = sbRaiz.schema("real");
+      const atual = (await r.from("controle").select("valor").eq("chave", "pc:monitores").then(ok))?.[0]?.valor ?? {};
+      return r.from("controle").upsert({ chave: "pc:monitores", valor: { ...atual, [id]: ligar } }).then(ok);
+    },
+    pedirLoginPc: (fonteId) => sbRaiz.schema("real").from("controle").upsert({ chave: "pc:login:pedido", valor: { fonte: fonteId, em: new Date().toISOString() } }).then(ok),
+    // regra do Demo promovida para o Real (o Demo não muda): nasce vigente no schema real; a vigente anterior do alvo
+    // vai ao histórico. O mesmo que `python -m monitor_lives.estrategias promover <id>`.
+    promoverEstrategia: async (d) => {
+      const r = sbRaiz.schema("real"), agora = new Date().toISOString();
+      let q = r.from("monitor_estrategias").select("id,texto").eq("contexto", d.contexto).eq("fonte", d.fonte).eq("escopo", d.escopo).eq("situacao", "vigente");
+      q = d.item == null ? q.is("item", null) : q.eq("item", d.item);
+      const antiga = (await q.then(ok))?.[0];
+      if (antiga?.texto === d.texto) return null;
+      const nova = (await r.from("monitor_estrategias").insert({ contexto: d.contexto, fonte: d.fonte, escopo: d.escopo, item: d.item, texto: d.texto,
+        situacao: "vigente", origem: "diogo", motivo: `promovida do demo (estratégia #${d.id})`, decidido_em: agora, vigente_desde: agora,
+        substitui_id: antiga?.id ?? null, evidencia: { ...(d.evidencia ?? {}), promovida_do_demo: d.id, promovida_em: agora } }).select("id").then(ok))?.[0];
+      if (antiga && nova) await r.from("monitor_estrategias").update({ situacao: "substituida", substituido_por: nova.id }).eq("id", antiga.id).then(ok);
+      return nova;
+    },
     // liga/desliga um monitor de lives (o monitor lê controle.monitor:<fonte> a cada 10 s)
     comandarMonitor: (fontes, ligar) =>
       sb.from("controle").upsert(fontes.map((f) => ({ chave: `monitor:${f}`, valor: ligar }))).then(ok),
@@ -589,7 +658,12 @@ function fonteDemo() {
   };
   return {
     demo: true,
-    carregar: async () => structuredClone(s),
+    carregar: async (amb = ambAtual) => (amb === "real" && typeof demoEstadoReal === "function" ? demoEstadoReal(structuredClone(s)) : { ...structuredClone(s), ambiente: "demo", canaisLigados: {} }),
+    comandarCanalReal: async (f, canais, ligar) => demoCanalReal(f, canais, ligar),
+    definirCanaisReais: async (valor) => demoDefinirCanais(valor),
+    promoverEstrategia: async (d) => demoPromover(d),
+    comandarMonitorPc: async (id, ligar) => demoMonitorPc(id, ligar),
+    pedirLoginPc: async (fonteId) => demoLoginPc(fonteId),
     async decidir(id, status, resposta) {
       const i = s.pendentes.findIndex((d) => d.id === id);
       if (i < 0) throw new Error(`decisão ${id} já foi resolvida`);
@@ -764,6 +838,15 @@ function demoAgentes(agora) {
 // escolhido (lembrado no navegador), então os links antigos e os de dentro das telas seguem no contexto em que o Diogo está.
 function rotaAtual() {
   let h = location.hash;
+  // ambiente (02/12/2026): #/real/… = Real; #/demo/… = Demo (o prefixo sai da URL); sem prefixo, o ambiente em uso.
+  // No Real a URL sempre leva o prefixo, para o link copiado abrir no ambiente certo.
+  const ma = h.match(/^#\/(real|demo)(?=[/?]|$)/);
+  if (ma) {
+    definirAmbiente(ma[1]);
+    h = "#" + h.slice(ma[0].length);
+    if (ma[1] === "demo") history.replaceState(null, "", h === "#" ? "#/" : h);
+  } else if (ambAtual === "real") history.replaceState(null, "", "#/real" + (h.slice(1) || "/"));
+  if (h.startsWith("#/ambientes")) return { tipo: "ambientes", ctx: "forex" };
   const mc = h.match(/^#\/(forex|bovespa|todos)(?=[/?]|$)/);
   if (mc) { h = "#" + h.slice(mc[0].length); if (mc[1] !== ctxLembrado) lembrarContexto(mc[1]); }
   const ctx = mc ? mc[1] : ctxLembrado;
@@ -1139,6 +1222,7 @@ function htmlTopo(rota) {
     </div>
     <nav class="nav" aria-label="Projetos">${abas.join("")}</nav>
     ${htmlSubmenuMonitor(rota, e)}
+    ${typeof htmlFaixaAmbiente === "function" ? htmlFaixaAmbiente(rota, e) : ""}
     ${htmlFaixaContexto(rota)}
   </header>`;
 }
@@ -3628,9 +3712,9 @@ function htmlPainelExecucao(f, ids) {  // bloco de uma fonte na página Comandos
     </div>`;
   };
   return `<div class="cmd-fonte" data-fonte="${f}">
-      <div class="cmd-fonte-topo"><b>${FONTES[f]}</b><span class="resumo-saude">${resumoExecucao("demo", f, ids)}${resumoExecucao("real", f, ids)}</span>
+      <div class="cmd-fonte-topo"><b>${FONTES[f]}</b><span class="resumo-saude">${resumoExecucao("demo", f, ids)}</span>
         <a class="meta" href="${hrefCtx(ctxLente, f)}">ver resultado</a></div>
-      <details class="exec-editar"><summary>${ico("chevron")}Alterar quem executa no ${FONTES[f]}</summary>${grupo("demo")}${grupo("real")}</details>
+      <details class="exec-editar"><summary>${ico("chevron")}Alterar quem executa no ${FONTES[f]}</summary>${grupo("demo")}<p class="meta">A conta real não opera aqui: desde 02/12/2026 ela fica no ambiente <a href="#/real/${ctxLente}/comandos">Real · PC</a>, canal a canal.</p></details>
     </div>`;
 }
 
@@ -3687,6 +3771,7 @@ function botaoFonte(f, e) {
   return `<button class="btn pequeno ${querLigado ? "" : "primario"}" data-acao="monitor" data-fontes="${f}" data-ligar="${!querLigado}" aria-label="${querLigado ? "Desligar" : "Ligar"} ${esc(FONTES[f])}">${ico(querLigado ? "power" : "play")}${querLigado ? "Desligar" : "Ligar"}</button>`;
 }
 function vistaComandos(foco) {
+  if (ambAtual === "real" && typeof vistaComandosReal === "function") return vistaComandosReal();
   const e = estado, fx = ctxLente === "forex", temExec = CONTEXTOS[ctxLente]?.execucao ?? true;
   if (!fx && !(e.monitorFontes ?? []).length) return vistaContextoVazio(`Comandos · ${CONTEXTOS[ctxLente].nome}`);
   const cmd = (nome, oque, controle) => `<div class="cmd"><dt>${nome}${oque ? `<small>${oque}</small>` : ""}</dt><dd>${controle}</dd></div>`;
@@ -4188,9 +4273,12 @@ function render(forcar = true) {
   }
   const vp = `${calcularVersaoPaineis(estadoBruto)}|${comPeriodo ? periodoDias : 30}|${comCategoria ? categoriaFiltro : ""}`;
   if (vp !== versaoPaineis) { versaoPaineis = vp; memoPaineis = new Map(); }
-  let corpo = rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
+  let corpo = rota.tipo === "ambientes" && typeof vistaAmbientes === "function" ? vistaAmbientes()
+    : ambAtual === "real" && doMonitor && estadoBruto.realIndisponivel && typeof vistaRealIndisponivel === "function" ? vistaRealIndisponivel()
+    : rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
     : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "historico" ? vistaHistorico(rota.modo, rota.conta) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta) : vistaGeral();
   if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
+  if (typeof ambAvisoDaPagina === "function" && doMonitor) corpo = corpo.replace(/(<main[^>]*>)/, (m) => m + ambAvisoDaPagina(rota));
   const app = document.getElementById("app");
   const abertos = nova ? null : new Map(detalhesComChave(app).map(([d, k]) => [k, d.open]));
   const focoMenu = focoNoMenu();
@@ -4203,6 +4291,8 @@ function render(forcar = true) {
   restaurarMenu(focoMenu);
   abertos?.size && detalhesComChave(app).forEach(([d, k]) => { if (abertos.has(k)) d.open = abertos.get(k); });
   document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
+  if (doMonitor || rota.tipo === "ambientes") document.title = `${rota.tipo === "ambientes" ? "DEMO × REAL" : ambAtual === "real" ? "REAL" : "DEMO"} · ${document.title}`;
+  if (typeof ambAposRender === "function") ambAposRender(app);
   if (nova) {
     const main = app.querySelector("main");
     main.classList.add("entrada");
@@ -4232,14 +4322,38 @@ function contar(raiz) {
   requestAnimationFrame(passo);
 }
 
+// O que a tela precisa: no Real, na comparação e nas Estratégias (promoção) os dois ambientes são lidos; no Demo, só ele.
+const querOutroAmbiente = () => ambAtual === "real" || ["ambientes", "estrategias"].includes(rotaAtual().tipo);
+async function carregarAmbientes() {
+  if (!querOutroAmbiente()) { estadoOutroBruto = null; return fonte.carregar("demo"); }
+  const [demo, real] = await Promise.all([fonte.carregar("demo"), fonte.carregar("real").catch((e) => ({ erroAmbiente: e.message }))]);
+  if (ambAtual === "demo") { estadoOutroBruto = real; return demo; }
+  estadoOutroBruto = demo;
+  return real.erroAmbiente && typeof ambEstadoIndisponivel === "function" ? ambEstadoIndisponivel(demo, real.erroAmbiente) : real;
+}
+
 function navegar() {
   if (!estadoBruto) return;
+  const ambDaTela = estadoBruto.ambiente ?? "demo";
+  rotaAtual();  // lê o ambiente da URL
+  if (ambAtual !== ambDaTela) {
+    // troca de ambiente: nunca desenhar os dados de um ambiente sob a faixa do outro; a tela espera a carga
+    const main = document.querySelector("#app main");
+    if (main) main.innerHTML = `<p class="vazio" role="status">Carregando o ambiente ${ambAtual === "real" ? "Real" : "Demo"}…</p>`;
+    return recarregar(true);
+  }
+  if (querOutroAmbiente() && !estadoOutroBruto) recarregar(true);  // a página pede o outro ambiente: desenha e completa
   if (document.startViewTransition && !reduzMovimento()) document.startViewTransition(() => render());
   else render();
 }
 
 async function recarregar(forcar = false) {  // só a atualização periódica pode pular o redesenho
-  try { estadoBruto = await fonte.carregar(); erro = ""; } catch (e) { erro = `Falha ao carregar: ${e.message}`; }
+  const ambPedido = ambAtual;
+  try {
+    const novo = await carregarAmbientes();
+    if (ambAtual !== ambPedido) return recarregar(true);  // o ambiente mudou durante a carga: esta resposta é do outro
+    estadoBruto = novo; erro = "";
+  } catch (e) { erro = `Falha ao carregar: ${e.message}`; }
   if (!estadoBruto) return;
   render(forcar === true);
   const sync = document.getElementById("sync");
@@ -4259,6 +4373,13 @@ function comandosDoLog(linhas) {
     const d = l.depois, resto = l.chave.slice(l.chave.indexOf(":") + 1), tipo = l.chave.split(":")[0];
     const item = (texto, extra = {}) => saida.push({ em: l.em, texto, ...extra });
     if (l.chave === "pausa") item(d === true ? "Todos os agentes pausados" : "Agentes retomados", { ctx: "todos" });
+    else if (l.chave === "canais:ligados") {  // ambiente real: um item por canal que entrou ou saiu da lista
+      for (const f of new Set([...Object.keys(d ?? {}), ...Object.keys(l.antes ?? {})])) {
+        const antes = new Set(l.antes?.[f] ?? []), depois = new Set(d?.[f] ?? []);
+        [...depois].filter((c) => !antes.has(c)).forEach((c) => item(`Real: ${c} ligado na conta real`, { ctx: ctxDe(f), fonte: baseDe(f) }));
+        [...antes].filter((c) => !depois.has(c)).forEach((c) => item(`Real: ${c} desligado na conta real`, { ctx: ctxDe(f), fonte: baseDe(f) }));
+      }
+    }
     else if (l.chave === "consenso:modo") item(`Consenso ${d === true ? "ligado" : "desligado"} (TikTok e YouTube)`, { ctx: "forex" });
     else if (l.chave === "prioridade:navegadores") item(`Lives: ${(PRIORIDADES.find(([k]) => k === d) ?? [0, d])[1]}`,
       { ctx: "todos", auto: autos.some((x) => Math.abs(x - new Date(l.em).getTime()) < 15e3) });

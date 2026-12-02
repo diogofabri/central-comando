@@ -111,6 +111,7 @@ function vistaEstrategias(ctx) {
         <th scope="col">Sinais</th><th scope="col">Acerto</th><th scope="col">Resultado</th><th scope="col" class="esq">Antes × depois</th><th scope="col" class="esq">Auditoria</th></tr></thead>
         <tbody>${lista.map(linha).join("")}</tbody></table></div>` : `<p class="vazio">Nenhum item com sinal ou estratégia nesta fonte.</p>`}
     </section>
+    ${typeof htmlEstPromover === "function" ? htmlEstPromover(ctx, f) : ""}
     ${props.length ? `<section class="painel" aria-labelledby="h-est-props"><h2 id="h-est-props">${ico("bulb")} Propostas em aberto · ${esc(FONTES[f])} (${props.length})</h2>
       <ul class="est-props">${props.map((p) => htmlEstProposta(p, false)).join("")}</ul></section>` : ""}
     ${historico.length ? `<section class="painel"><details data-chave="est-hist-${f}"><summary>Histórico: substituídas e recusadas (${historico.length})</summary>

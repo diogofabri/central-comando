@@ -1005,6 +1005,81 @@ a.nome-fonte:hover { text-decoration: underline; text-underline-offset: 3px; }
   .aud-trilho-linha { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .aud-dialogo { padding: 14px 14px 18px; }
 }
+
+/* v165 (02/12/2026): ambientes Demo · VPS | Real · PC | Comparar (ambiente.js). A faixa é o gesto assinatura: no Real
+   ela inverte tinta e papel, o que não se parece com nenhum estado (erro, atenção, ok) e vale nos dois temas. */
+:root { --real: var(--ink); --real-ink: var(--bg); --real-marca: #e0b24f; }
+@media (prefers-color-scheme: dark) { :root { --real-marca: #7a5606; } }
+.amb-faixa { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; border-top: 1px solid var(--line);
+  padding: 6px max(16px, calc((100% - 1320px) / 2 + 16px)); background: var(--surface-2); color: var(--ink-2); }
+.amb-seletor { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--chip); flex: none; }
+.amb-seletor a { display: inline-flex; align-items: baseline; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: 7px; align-items: center;
+  font-size: 14px; font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+.amb-seletor a small { font-size: 12px; font-weight: 400; opacity: .82; }
+.amb-seletor a:hover { color: var(--ink); }
+.amb-seletor a[aria-current="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+.amb-texto { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 14px; min-width: 0; }
+.amb-texto b { color: var(--ink); font-weight: 700; letter-spacing: .06em; }
+.amb-texto .amb-alerta { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--warning); }
+.amb-faixa[data-amb="real"] { background: var(--real); color: color-mix(in srgb, var(--real-ink) 84%, var(--real)); border-top-color: var(--real); }
+.amb-faixa[data-amb="real"] .amb-texto b { color: var(--real-ink); display: inline-flex; align-items: center; gap: 8px; }
+.amb-faixa[data-amb="real"] .amb-texto b::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--real-marca); }
+.amb-faixa[data-amb="real"] .amb-alerta { color: var(--real-marca); }
+.amb-faixa[data-amb="real"] .amb-seletor { background: color-mix(in srgb, var(--real-ink) 16%, transparent); }
+.amb-faixa[data-amb="real"] .amb-seletor a { color: color-mix(in srgb, var(--real-ink) 84%, var(--real)); }
+.amb-faixa[data-amb="real"] .amb-seletor a:hover { color: var(--real-ink); }
+.amb-faixa[data-amb="real"] .amb-seletor a[aria-current="true"] { background: var(--real-ink); color: var(--real); box-shadow: none; }
+.amb-faixa[data-amb="real"] a:focus-visible { outline-color: var(--real-marca); }
+.amb-aviso, .amb-desfazer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 12px; font-size: 14px;
+  background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--raio); color: var(--ink-2); }
+.amb-aviso .ico, .amb-desfazer .ico { flex: none; }
+.amb-desfazer { margin: 10px 0; } .amb-desfazer .btn { margin-left: auto; }
+/* canais ligados do Real: um interruptor por canal */
+.canais-barra { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0 4px; }
+.canais-busca { display: grid; gap: 3px; font-size: 12px; color: var(--ink-2); }
+.canais-busca input { font: inherit; font-size: 14px; min-height: 32px; width: min(100%, 240px); padding: 4px 10px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; }
+.canais-conta { margin-left: auto; align-self: center; }
+.canais-barra .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.canais-fonte { margin-top: 18px; }
+.canais-fonte h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink); display: flex; align-items: baseline; gap: 10px; }
+.canais-fonte h3 .meta { font-weight: 400; }
+.canais-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 0 32px; }
+.canal-linha { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.canal-linha[hidden], .canais-fonte[hidden] { display: none; }
+.canal-info { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.canal-info b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.canal-info .meta { font-size: 12px; display: block; }
+.canal-linha[data-ligado="true"] .canal-info b { font-weight: 700; }
+.canal-linha .badge { flex: none; }
+.interruptor { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 0 2px 2px; border: 0; background: none;
+  font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.interruptor i { position: relative; width: 40px; height: 22px; border-radius: 11px; background: color-mix(in srgb, var(--ink-3) 75%, var(--surface)); transition: background-color .18s cubic-bezier(.16, 1, .3, 1); }
+.interruptor i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .28); transition: transform .18s cubic-bezier(.16, 1, .3, 1); }
+.interruptor span { min-width: 68px; text-align: left; }
+.interruptor[aria-checked="true"] { color: var(--ink); font-weight: 600; }
+.interruptor[aria-checked="true"] i { background: var(--real); }
+.interruptor[aria-checked="true"] i::after { transform: translateX(18px); background: var(--real-ink); }
+.interruptor:hover i { background: var(--ink-3); } .interruptor[aria-checked="true"]:hover i { background: var(--real); }
+.interruptor:disabled { opacity: .55; cursor: progress; }
+@media (pointer: coarse) { .interruptor { min-height: 44px; } .amb-seletor a { min-height: 40px; } .canais-busca input { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .interruptor i, .interruptor i::after { transition: none; } }
+/* comparar ambientes */
+.amb-tabela tr.amb-linha-real td { border-bottom: 2px solid var(--line-2); }
+.grafico .serie-amb-demo { stroke: var(--accent); stroke-dasharray: 6 4; } .grafico .serie-amb-real { stroke: var(--ink); }
+.grafico.comparar .rot-serie.serie-amb-demo { fill: var(--accent); } .grafico.comparar .rot-serie.serie-amb-real { fill: var(--ink); }
+@media (max-width: 560px) {
+  .amb-faixa { padding: 5px 16px; gap: 4px; }
+  .amb-seletor { width: 100%; } .amb-seletor a { flex: 1; justify-content: center; padding: 0 6px; }
+  .amb-texto { font-size: 12px; gap: 0 10px; width: 100%; white-space: nowrap; overflow: hidden; flex-wrap: nowrap; }
+  .amb-texto span { overflow: hidden; text-overflow: ellipsis; }
+  .canais-conta { margin-left: 0; } .canal-linha { flex-wrap: wrap; } .canal-info { flex-basis: 100%; }
+  .interruptor { margin-left: auto; }
+}
+/* v166: monitores do PC (liga e desliga pelo dashboard) */
+.pc-lista .canal-linha .btn { flex: none; }
+.pc-lista .canal-linha .badge { white-space: normal; line-height: 1.3; padding-block: 3px; text-align: left; max-width: 46%; }
 </style>
 </head>
 <body>
@@ -1054,7 +1129,8 @@ a.nome-fonte:hover { text-decoration: underline; text-underline-offset: 3px; }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js"></script>
 <script src="saude.js?v=10"></script>
 <script src="auditoria.js?v=13"></script>
-<script src="estrategias.js?v=2"></script>
-<script src="app.js?v=165"></script>
+<script src="estrategias.js?v=3"></script>
+<script src="ambiente.js?v=3"></script>
+<script src="app.js?v=168"></script>
 </body>
 </html>
