@@ -412,6 +412,7 @@ function fonteSupabase(cfg) {
                capturaYoutube: { forex: ctl["captura:youtube"]?.modo === "stream" ? "stream" : "chrome", bovespa: ctl["captura:youtube@bovespa"]?.modo === "stream" ? "stream" : "chrome" },
                // estado do sinal de cada canal (ciclo_sinal.py, 07/12/2026): chaves controle.ciclo:<fonte>
                cicloSinais: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("ciclo:"))),
+               calibragemRoi: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("roi:") && k.endsWith(":calibragem"))),
                capturaEstado: { forex: ctl["captura:youtube:estado"] ?? null, bovespa: ctl["captura:youtube@bovespa:estado"] ?? null },
                roiYoutube: { forex: ctl["roi:youtube"] ?? null, bovespa: ctl["roi:youtube@bovespa"] ?? null },
                // segmento do Forex (30/11/2026): controle.segmento:forex = default | nasdaq | todos (lives e ordens)
@@ -599,6 +600,9 @@ function fonteDemo() {
     monitorMaquinas: ["tiktok", "youtube", "sites", "telegram", "agentes", "tradingview"]
       .concat(["youtube@bovespa"]).map((fonte) => ({ fonte, maquina: /^(tiktok|youtube|sites)/.test(fonte) ? "mac" : "vps",
         visto_em: new Date(agora - 6e4).toISOString() })),
+    calibragemRoi: { "roi:youtube@bovespa:calibragem": { canais: {
+      "canal.ind": { amostras: 44, acerto: 1, situacao: "calibrado", com_operacao: { achou: 20, perdeu: 0 }, sem_operacao: { achou: 0, certo: 24 } },
+      "canal.dol": { amostras: 28, acerto: 0.82, situacao: "em_calibragem", com_operacao: { achou: 9, perdeu: 5 }, sem_operacao: { achou: 0, certo: 14 } } } } },
     cicloSinais: { "ciclo:youtube@bovespa": { em: new Date(agora).toISOString(), canais: {
       "canal.ind": [{ id: 101, ativo: "WIN", direcao: "compra", estado: "CANAL_POSICIONADO" }],
       "canal.dol": [{ id: 102, ativo: "WDO", direcao: "venda", estado: "CONFIRMANDO_ZERAGEM" }],
@@ -1989,6 +1993,16 @@ function sinaisDoCanal(e, f, i) {
   if (!canais) return null;  // a fonte ainda não publicou (código antigo ou sem leitura desde o reinício)
   return canais[String(i.item ?? "").toLowerCase()] ?? [];
 }
+// Selo de calibragem do detector de etiqueta "Sim." por canal (07/12/2026; scripts/calibrar_etiquetas.py grava
+// controle.roi:<fonte>:calibragem). Calibrado = 100% de acerto com amostras dos dois lados (com e sem operação).
+function htmlCalibragem(e, f, i) {
+  const c = e.calibragemRoi?.[`roi:${f}${ctxLente === "bovespa" ? "@bovespa" : ""}:calibragem`]?.canais?.[String(i.item ?? "").toLowerCase()];
+  if (!c || !c.amostras) return "";
+  const pct = Math.round((c.acerto ?? 0) * 100), det = `${c.amostras} amostras: com operação achou ${c.com_operacao?.achou ?? 0} e perdeu ${c.com_operacao?.perdeu ?? 0}; sem operação acertou ${c.sem_operacao?.certo ?? 0} e errou ${c.sem_operacao?.achou ?? 0}.`;
+  return c.situacao === "calibrado"
+    ? `<span class="badge good" title="${esc(`Detector de etiqueta calibrado neste canal. ${det}`)}">${ico("check")} canal calibrado</span>`
+    : `<span class="badge muted" title="${esc(`Detector de etiqueta em calibragem: precisa de 100% com amostras dos dois lados. ${det}`)}">em calibragem · ${pct}%</span>`;
+}
 function htmlSinalDoCanal(e, f, i) {
   const sinais = sinaisDoCanal(e, f, i);
   if (sinais == null) return "";
@@ -2047,7 +2061,7 @@ function htmlAoVivo(e) {
       const vez = s.ordem === 2 && i.proxima_analise
         ? `<span>próxima vez <b class="num" data-ate="${esc(i.proxima_analise)}">${textoContador(i.proxima_analise)}</b></span>` : "";
       return `<li><span class="badge ${s.cls}">${s.vivo ? `<i class="ponto vivo" aria-hidden="true"></i>` : ""}${esc(s.t)}</span> ${linkCanal(i.fonte, i.item, i.nome)}
-        <div class="meta sinal-do-canal">${htmlSinalDoCanal(e, f, i)}</div>
+        <div class="meta sinal-do-canal">${htmlSinalDoCanal(e, f, i)}${htmlCalibragem(e, f, i)}</div>
         <div class="meta">${vez}${i.espectadores != null ? `<span><b class="num">${inteiro(i.espectadores)}</b> espectadores</span>` : ""}${cat ? `<span class="badge muted">${esc(ROTULO_CATEGORIA[cat])}</span>` : ""}${i.ultima_analise ? `<span>última leitura <b class="num" data-desde="${esc(i.ultima_analise)}">${textoDesde(i.ultima_analise)}</b></span>` : ""}</div></li>`;
     }).join("");
     // contagem por situação, no topo do cartão: quantas lendo, conferindo, esperando e sem aba
