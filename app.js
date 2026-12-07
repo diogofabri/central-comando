@@ -103,17 +103,21 @@ const ESTADO_LIVE_ANTIGO = { offline: "OFFLINE", desconhecido: "DESCONHECIDO", l
   recuo: "EM_RECUO_ADAPTATIVO", lendo: "ANALISANDO_IA", analisando: "ANALISANDO_IA", conferindo: "CONFIRMANDO_IA", lido: "CICLO_CONCLUIDO", bloqueio_youtube: "BLOQUEADO_COOLDOWN" };
 const ESTADO_SINAL_ANTIGO = { aberto: "SINAL_ABERTO", canal_posicionado: "CANAL_POSICIONADO", zerando: "CONFIRMANDO_ZERAGEM", sumindo: "CONFIRMANDO_SUMICO",
   encerrando: "CONFIRMANDO_SAIDA", vetado: "ENCERRAMENTO_VETADO", pendente_cancelada: "PENDENTE_CANCELADA", encerrado: "SINAL_ENCERRADO" };
+const ESTADO_ITEM_ANTIGO = { aberto: "COM_SINAL_ABERTO", executado: "SINAL_EXECUTADO", expirado: "SINAL_VENCIDO", sem_sinal: "SEM_SINAL",
+  proximo: "PROXIMO_DO_GATILHO", sem_dados: "SEM_DADOS", erro: "ERRO", bloqueado: "AGUARDANDO_LIBERACAO", outro: "OUTRO" };
 const FONTE_DE_LIVE = (f) => /^(tiktok|youtube)(@|$)/.test(String(f ?? ""));
-const estadoDeLive = (linhas) => (linhas ?? []).map((r) => (FONTE_DE_LIVE(r.fonte) && ESTADO_LIVE_ANTIGO[r.estado] ? { ...r, estado: ESTADO_LIVE_ANTIGO[r.estado] } : r));
+const estadoDeLive = (linhas) => (linhas ?? []).map((r) => { const novo = (FONTE_DE_LIVE(r.fonte) ? ESTADO_LIVE_ANTIGO : ESTADO_ITEM_ANTIGO)[r.estado];
+  return novo ? { ...r, estado: novo } : r; });
 const ORDEM_ESTADO = { ANALISANDO_IA: 0, CONFIRMANDO_IA: 0, CAPTURANDO: 0, PRONTA_PREFILTRO: 1, EM_RECUO_ADAPTATIVO: 1, FILA_ABERTURA: 2, CICLO_CONCLUIDO: 2,
   AGUARDANDO_SLOT: 3, BLOQUEADO_COOLDOWN: 3, EXCLUIDA_REGRA: 4,
-  aberto: 0, proximo: 1, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
+  COM_SINAL_ABERTO: 0, PROXIMO_DO_GATILHO: 1, AGUARDANDO_LIBERACAO: 3, SINAL_EXECUTADO: 4, SINAL_VENCIDO: 4, SEM_SINAL: 5, SEM_DADOS: 6, ERRO: 6, BLOQUEADO: 3 };
 const ROTULO_ESTADO = { ANALISANDO_IA: "lendo agora", CONFIRMANDO_IA: "IA conferindo o sinal", PRONTA_PREFILTRO: "aguardando a vez", EM_RECUO_ADAPTATIVO: "em recuo (resultado repetido)",
   FILA_ABERTURA: "na fila de abertura", AGUARDANDO_SLOT: "sem slot disponível, aguardando", BLOQUEADO_COOLDOWN: "bloqueado pelo YouTube, nova tentativa em 60 min",
   CAPTURANDO: "capturando", CICLO_CONCLUIDO: "já lido nesta volta", OFFLINE: "offline", DESCONHECIDO: "desconhecido", DETECTADA: "detectado",
   LOGIN_NECESSARIO: "pede login", EXCLUIDA_REGRA: "fora pela chave", AGUARDANDO_CHECAGEM: "aguardando checagem",
-  aberto: "sinal aberto", executado: "encerrado", bloqueado: "bloqueado", proximo: "próximo", sem_sinal: "sem sinal", sem_dados: "sem dados",
-  erro: "erro", expirado: "vencido" };
+  BLOQUEADO: "bloqueado (captcha ou verificação)",
+  COM_SINAL_ABERTO: "sinal aberto", SINAL_EXECUTADO: "encerrado", AGUARDANDO_LIBERACAO: "aguardando liberação", PROXIMO_DO_GATILHO: "próximo",
+  SEM_SINAL: "sem sinal", SEM_DADOS: "sem dados", ERRO: "erro", SINAL_VENCIDO: "vencido", OUTRO: "outro" };
 // Situação de cada live (23/11/2026, pedido do Diogo: saber o que está sendo processado agora e o que está na fila).
 const SITUACAO_LIVE = {
   ANALISANDO_IA: { cls: "good", t: "lendo agora", vivo: true, ordem: 0 },
@@ -617,14 +621,14 @@ function fonteDemo() {
       { fonte: "tiktok", item: "outro", nome: "@outro", estado: "OFFLINE", ativo: false, analisando: false, chamadas_hoje: 0 },
       { fonte: "tiktok", item: "canal.b", nome: "@canal.b", estado: "CICLO_CONCLUIDO", ativo: false, analisando: false, espectadores: 120, chamadas_hoje: 0, detalhe: "leitura 18:52: XAUUSD compra 4010", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.2 * h).toISOString(), ciclo_fim: new Date(agora + 0.22 * h).toISOString() },
       { fonte: "tiktok", item: "canal.c", nome: "@canal.c", estado: "FILA_ABERTURA", ativo: false, analisando: false, espectadores: 64, chamadas_hoje: 0 },
-      { fonte: "sites", item: "foresignal:EURUSD", nome: "Foresignal · EUR/USD", estado: "aberto", ativo: true, analisando: false, desde: new Date(agora - 1 * h).toISOString(), chamadas_hoje: 1, detalhe: "compra · válido até 07:51" },
-      { fonte: "telegram", item: "SureShotFX_Signals:XAUUSD", nome: "SureShotFX Signals (FREE) · XAUUSD", estado: "aberto", ativo: true, analisando: false, desde: new Date(agora - 0.2 * h).toISOString(), chamadas_hoje: 1, detalhe: "compra · vale até 14:36 UTC", ultima_analise: new Date(agora - 2 * 6e4).toISOString(), proxima_analise: new Date(agora + 3 * 6e4).toISOString() },
-      { fonte: "telegram", item: "sureshot_fx:", nome: "SureShotFX · sem sinais", estado: "sem_sinal", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "nenhum sinal com SL e TP no período", ultima_analise: new Date(agora - 2 * 6e4).toISOString(), proxima_analise: new Date(agora + 3 * 6e4).toISOString() },
-      { fonte: "sites", item: "foresignal:GBPUSD", nome: "Foresignal · GBP/USD", estado: "executado", ativo: false, analisando: false, chamadas_hoje: 1, detalhe: "+11 pips" },
-      { fonte: "agentes", item: "GOLD", nome: "GOLD · XAUUSD", estado: "aberto", ativo: true, analisando: false, desde: new Date(agora - 0.5 * h).toISOString(), chamadas_hoje: 1, detalhe: "ATIVO 🟢 COMPRA · entrada 4010 · stop 4002 · alvos 4019.6 / 4026", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.4 * h).toISOString() },
-      { fonte: "agentes", item: "cruzamento-medias:US100", nome: "cruzamento-medias · US100 · NAS100", estado: "proximo", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "PRÓXIMO 🔴 VENDA: falta ADX 14 baixo/deitado (lateral); novo cruzamento ou ADX virar para cima", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.4 * h).toISOString() },
-      { fonte: "agentes", item: "CRUDEOIL", nome: "CRUDEOIL · USOIL", estado: "sem_sinal", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "SEM SINAL · lateral (ADX < 20) · ADX 15.2 · RSI 48 · fora da janela do ativo", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.4 * h).toISOString() },
-      { fonte: "agentes", item: "multi-tf-auto:GOLD", nome: "multi-tf-auto · GOLD · XAUUSD", estado: "proximo", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "self-learning v3 · em ajuste · PRÓXIMO · M5 tendência +0.12 · M15 tendência +0.41 · H1 tendência +0.62 · vela heikin_ashi", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.9 * h).toISOString() },
+      { fonte: "sites", item: "foresignal:EURUSD", nome: "Foresignal · EUR/USD", estado: "COM_SINAL_ABERTO", ativo: true, analisando: false, desde: new Date(agora - 1 * h).toISOString(), chamadas_hoje: 1, detalhe: "compra · válido até 07:51" },
+      { fonte: "telegram", item: "SureShotFX_Signals:XAUUSD", nome: "SureShotFX Signals (FREE) · XAUUSD", estado: "COM_SINAL_ABERTO", ativo: true, analisando: false, desde: new Date(agora - 0.2 * h).toISOString(), chamadas_hoje: 1, detalhe: "compra · vale até 14:36 UTC", ultima_analise: new Date(agora - 2 * 6e4).toISOString(), proxima_analise: new Date(agora + 3 * 6e4).toISOString() },
+      { fonte: "telegram", item: "sureshot_fx:", nome: "SureShotFX · sem sinais", estado: "SEM_SINAL", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "nenhum sinal com SL e TP no período", ultima_analise: new Date(agora - 2 * 6e4).toISOString(), proxima_analise: new Date(agora + 3 * 6e4).toISOString() },
+      { fonte: "sites", item: "foresignal:GBPUSD", nome: "Foresignal · GBP/USD", estado: "SINAL_EXECUTADO", ativo: false, analisando: false, chamadas_hoje: 1, detalhe: "+11 pips" },
+      { fonte: "agentes", item: "GOLD", nome: "GOLD · XAUUSD", estado: "COM_SINAL_ABERTO", ativo: true, analisando: false, desde: new Date(agora - 0.5 * h).toISOString(), chamadas_hoje: 1, detalhe: "ATIVO 🟢 COMPRA · entrada 4010 · stop 4002 · alvos 4019.6 / 4026", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.4 * h).toISOString() },
+      { fonte: "agentes", item: "cruzamento-medias:US100", nome: "cruzamento-medias · US100 · NAS100", estado: "PROXIMO_DO_GATILHO", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "PRÓXIMO 🔴 VENDA: falta ADX 14 baixo/deitado (lateral); novo cruzamento ou ADX virar para cima", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.4 * h).toISOString() },
+      { fonte: "agentes", item: "CRUDEOIL", nome: "CRUDEOIL · USOIL", estado: "SEM_SINAL", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "SEM SINAL · lateral (ADX < 20) · ADX 15.2 · RSI 48 · fora da janela do ativo", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.4 * h).toISOString() },
+      { fonte: "agentes", item: "multi-tf-auto:GOLD", nome: "multi-tf-auto · GOLD · XAUUSD", estado: "PROXIMO_DO_GATILHO", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "self-learning v3 · em ajuste · PRÓXIMO · M5 tendência +0.12 · M15 tendência +0.41 · H1 tendência +0.62 · vela heikin_ashi", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.9 * h).toISOString() },
     ],
     monitorComando: { tiktok: true, sites: true, agentes: true, tradingview: true, telegram: true, "youtube@bovespa": true },
     agentesPainel: demoAgentes(agora), selfLearning: true,
@@ -1548,7 +1552,7 @@ function modoAgente(id) {
 
 // Status de cada fonte, no mesmo molde: resumo com contagens, grupos (o que significa) e um último grupo recolhido.
 // "Sinal aberto" só conta aqui: os sinais ficam no painel "Sinais ativos".
-const ABERTO = { t: "Sinal aberto", d: "listados em Sinais ativos", f: (i) => i.ativo || i.estado === "aberto", semLista: true };
+const ABERTO = { t: "Sinal aberto", d: "listados em Sinais ativos", f: (i) => i.ativo || i.estado === "COM_SINAL_ABERTO", semLista: true };
 const LOOP_LIVES = {
   titulo: "Loop de leitura", vazio: "Nada ao vivo agora.", resto: "Fora do ar",
   grupos: [
@@ -1564,13 +1568,13 @@ const GRUPOS_FONTE = {
   telegram: { titulo: "Leitura dos canais", vazio: "Nenhum canal lido ainda.", pares: "Sinais" },  // canais públicos do Telegram, no molde dos sites
   agentes: { titulo: "Rodada dos agentes", vazio: "Nenhuma rodada ainda.", resto: "Sem sinal",
     grupos: [ABERTO,
-      { t: "Próximos de disparar", d: "setup se formando; o motor ainda não confirmou", f: (i) => i.estado === "proximo" },
-      { t: "Sem dados", d: "sem velas novas; conferir o TradingView e o executor", f: (i) => i.estado === "sem_dados" || i.estado === "erro" }] },
+      { t: "Próximos de disparar", d: "setup se formando; o motor ainda não confirmou", f: (i) => i.estado === "PROXIMO_DO_GATILHO" },
+      { t: "Sem dados", d: "sem velas novas; conferir o TradingView e o executor", f: (i) => i.estado === "SEM_DADOS" || i.estado === "ERRO" }] },
   // Layouts do TradingView (02/11/2026): um item por layout (porte com os parâmetros do layout, ou alerta criado à mão)
   tradingview: { titulo: "Leitura dos layouts", vazio: "Nenhuma leitura ainda.", resto: "Sem sinal",
     grupos: [ABERTO,
       { t: "Aguardando alerta", d: "layout com script protegido: o alerta ainda não existe ou está parado no TradingView", f: (i) => /SEM ALERTA|parado no TradingView|não lidos/.test(i.detalhe ?? "") },
-      { t: "Sem dados", d: "sem velas novas; conferir o TradingView e o executor", f: (i) => i.estado === "sem_dados" || i.estado === "erro" }] },
+      { t: "Sem dados", d: "sem velas novas; conferir o TradingView e o executor", f: (i) => i.estado === "SEM_DADOS" || i.estado === "ERRO" }] },
 };
 
 // Sites: quais sites o monitor lê, quando leu pela última vez, quando lê de novo e o que cada um tem. Os pares ficam recolhidos.
@@ -1582,8 +1586,8 @@ function htmlStatusSites(itens, f = "sites") {
     const nome = l[0].nome.split("·")[0].trim();
     const maisNovo = (campo) => l.map((i) => i[campo]).filter(Boolean).sort().pop();
     const ultima = maisNovo("ultima_analise"), proxima = maisNovo("proxima_analise");
-    const conta = (estado) => l.filter((i) => estado === "aberto" ? i.ativo || i.estado === "aberto" : i.estado === estado).length;
-    const contagens = [["aberto", "abertos"], ["bloqueado", "aguardando liberação"], ["executado", "encerrados"], ["expirado", "vencidos"]]
+    const conta = (estado) => l.filter((i) => estado === "COM_SINAL_ABERTO" ? i.ativo || i.estado === "COM_SINAL_ABERTO" : i.estado === estado).length;
+    const contagens = [["COM_SINAL_ABERTO", "abertos"], ["AGUARDANDO_LIBERACAO", "aguardando liberação"], ["SINAL_EXECUTADO", "encerrados"], ["SINAL_VENCIDO", "vencidos"]]
       .filter(([e]) => conta(e)).map(([e, t]) => `<span><b class="num">${conta(e)}</b> ${t}</span>`).join("");
     const leitura = ultima || proxima
       ? `${ultima ? `<span>última leitura <b class="num" data-desde="${esc(ultima)}">${textoDesde(ultima)}</b></span>` : ""}${proxima ? `<span>próxima em <b class="num" data-ate="${esc(proxima)}">${textoContador(proxima)}</b></span>` : ""}`
@@ -2242,7 +2246,7 @@ function saudeFonte(f, e) {
     const login = e.loginFonte?.youtube;
     if (f === "youtube" && (e.contexto ?? "forex") === "forex" && (!login || login.estado !== "logado")) motivos.push("sem login");  // o login é do YouTube do Forex
     if (f === "tiktok" && tiktokSemLogin(e)) motivos.push("sem login");  // sessão da @diogofabri2 vencida (17/11/2026)
-    const semDados = (e.monitorItens ?? []).filter((i) => i.fonte === f && (i.estado === "sem_dados" || i.estado === "erro")).length;
+    const semDados = (e.monitorItens ?? []).filter((i) => i.fonte === f && (i.estado === "SEM_DADOS" || i.estado === "ERRO")).length;
     if (semDados) motivos.push(`${semDados} sem dados`);
     if (motivos.length) status.nivel = "atencao";
   }
