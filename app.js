@@ -2544,7 +2544,9 @@ function htmlLoginYoutube(e) {
   if ((e.contexto ?? "forex") !== "forex") return "";  // o login de hoje é da conta Google do YouTube do Forex
   const l = e.loginFonte?.youtube;
   if (!l || (Date.now() - new Date(l.atualizado_em)) / 6e4 > 10) {
-    return `<div class="meta"><span>Login da conta Google: sem informação (o contêiner do YouTube está parado?)</span></div>`;
+    // 07/12/2026: o estado vem do monitor a cada 5 min; sem ele há mais de 10 min, o monitor do YouTube está parado
+    const ha = l ? `há ${Math.round((Date.now() - new Date(l.atualizado_em)) / 6e4)} min` : "nunca";
+    return `<div class="meta"><span class="badge warning" title="${esc(`O monitor publica o estado do login a cada 5 min. Último: ${ha}. No VPS: conferir a tarefa monitor-youtube (Running) e o log dados-youtube/logs/nativo.out.`)}">${ico("alert")} monitor do YouTube sem publicar ${ha}</span><span>Parado? O login não é o problema: falta o monitor rodando.</span></div>`;
   }
   const botao = (texto, primario) => `<button class="btn pequeno ${primario ? "primario" : ""}" data-acao="login" data-fonte="youtube">${texto}</button>`;
   if (l.estado === "logado") {
