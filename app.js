@@ -93,8 +93,8 @@ function modoNoCtx(modo) {
 // fontes que não são contêiner: rodam na sessão do Claude Code a cada N min (monitor_fontes.proxima_execucao)
 const FONTES_PERIODICAS = new Set(["agentes", "tradingview", "telegram"]);  // rodadas pelo executor (sem live): contador até a próxima rodada
 // ordem na lista: o que está acontecendo agora primeiro
-const ORDEM_ESTADO = { lendo: 0, conferindo: 0, espera: 1, sem_aba: 2, sem_slot: 3, bloqueio_youtube: 3, gravando: 0, aberto: 0, analisando: 1, proximo: 1, fila: 2, lido: 2, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
-const ROTULO_ESTADO = { lendo: "lendo agora", conferindo: "IA conferindo o sinal", espera: "aguardando a vez",
+const ORDEM_ESTADO = { lendo: 0, conferindo: 0, espera: 1, recuo: 1, sem_aba: 2, sem_slot: 3, bloqueio_youtube: 3, gravando: 0, aberto: 0, analisando: 1, proximo: 1, fila: 2, lido: 2, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
+const ROTULO_ESTADO = { lendo: "lendo agora", conferindo: "IA conferindo o sinal", espera: "aguardando a vez", recuo: "em recuo (resultado repetido)",
   sem_aba: "na fila, sem aba", sem_slot: "sem slot disponível, aguardando", bloqueio_youtube: "bloqueado pelo YouTube, nova tentativa em 60 min", gravando: "capturando", analisando: "IA analisando", fila: "aguardando a vez", lido: "já analisado", offline: "offline",
   desconhecido: "desconhecido", aberto: "sinal aberto", executado: "encerrado", bloqueado: "bloqueado",
   ao_vivo: "ao vivo", login_necessario: "pede login", proximo: "próximo", sem_sinal: "sem sinal", sem_dados: "sem dados",
@@ -109,6 +109,8 @@ const SITUACAO_LIVE = {
   conferindo: { cls: "info", t: "IA conferindo o sinal", vivo: true, ordem: 1 },
   analisando: { cls: "info", t: "IA analisando", vivo: true, ordem: 1 },
   espera: { cls: "warning", t: "aguardando a vez", ordem: 2 },
+  // 07/12/2026: o canal devolveu o mesmo resultado 2+ vezes e é relido mais devagar (60 a 90 s com operação, até 180 s sem)
+  recuo: { cls: "muted", t: "em recuo (resultado repetido)", ordem: 2.5 },
   fila: { cls: "warning", t: "aguardando a vez", ordem: 3 },
   sem_aba: { cls: "critical", t: "na fila, sem aba", ordem: 4 },
   // 30/11/2026: no ar, mas fora do limite de abas (ou sem CPU/RAM): espera uma live de menos audiência sair
@@ -392,6 +394,8 @@ function fonteSupabase(cfg) {
                leituraYoutube: ["robo", "trader"].includes(ctl["leitura:youtube"]) ? ctl["leitura:youtube"] : "todos",
                // captura do YouTube (Chrome | stream) e filtro de leitura (medir | aplicar | desligado), por mercado (07/12/2026)
                capturaYoutube: { forex: ctl["captura:youtube"]?.modo === "stream" ? "stream" : "chrome", bovespa: ctl["captura:youtube@bovespa"]?.modo === "stream" ? "stream" : "chrome" },
+               // estado do sinal de cada canal (ciclo_sinal.py, 07/12/2026): chaves controle.ciclo:<fonte>
+               cicloSinais: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("ciclo:"))),
                capturaEstado: { forex: ctl["captura:youtube:estado"] ?? null, bovespa: ctl["captura:youtube@bovespa:estado"] ?? null },
                roiYoutube: { forex: ctl["roi:youtube"] ?? null, bovespa: ctl["roi:youtube@bovespa"] ?? null },
                // segmento do Forex (30/11/2026): controle.segmento:forex = default | nasdaq | todos (lives e ordens)
@@ -579,6 +583,10 @@ function fonteDemo() {
     monitorMaquinas: ["tiktok", "youtube", "sites", "telegram", "agentes", "tradingview"]
       .concat(["youtube@bovespa"]).map((fonte) => ({ fonte, maquina: /^(tiktok|youtube|sites)/.test(fonte) ? "mac" : "vps",
         visto_em: new Date(agora - 6e4).toISOString() })),
+    cicloSinais: { "ciclo:youtube@bovespa": { em: new Date(agora).toISOString(), canais: {
+      "canal.ind": [{ id: 101, ativo: "WIN", direcao: "compra", estado: "canal_posicionado" }],
+      "canal.dol": [{ id: 102, ativo: "WDO", direcao: "venda", estado: "zerando" }],
+      "canal.win": [{ id: 103, ativo: "WIN", direcao: "venda", estado: "aberto" }, { id: 104, ativo: "WDO", direcao: "compra", estado: "encerrando" }] } } },
     monitorFontes: [
       { fonte: "tiktok", ligado: true, vagas: "5 vagas", resumo: "1 gravando, 0 na fila, 1 em análise", atualizado_em: new Date(agora).toISOString() },
       { fonte: "telegram", ligado: true, vagas: "2 canais", resumo: "SureShotFX, SureShotFX Signals (FREE): 1 sinais abertos, leitura a cada 5 min", atualizado_em: new Date(agora - 2 * 6e4).toISOString(), ultima_execucao: new Date(agora - 2 * 6e4).toISOString(), proxima_execucao: new Date(agora + 3 * 6e4).toISOString(), intervalo_min: 5 },
@@ -589,7 +597,7 @@ function fonteDemo() {
     monitorItens: [
       { fonte: "youtube@bovespa", item: "canal.ind", nome: "@canal.ind", estado: "conferindo", ativo: true, analisando: true, espectadores: 940, desde: new Date(agora - 0.5 * h).toISOString(), chamadas_hoje: 3, detalhe: "WIN ao vivo", ultima_analise: new Date(agora - 0.01 * h).toISOString() },
       { fonte: "youtube@bovespa", item: "canal.acoes", nome: "@canal.acoes", estado: "espera", ativo: true, analisando: false, espectadores: 610, desde: new Date(agora - 0.6 * h).toISOString(), chamadas_hoje: 4, detalhe: "ações ao vivo", ultima_analise: new Date(agora - 0.02 * h).toISOString(), proxima_analise: new Date(agora + 40e3).toISOString() },
-      { fonte: "youtube@bovespa", item: "canal.dol", nome: "@canal.dol", estado: "espera", ativo: true, analisando: false, espectadores: 1200, desde: new Date(agora - 0.7 * h).toISOString(), chamadas_hoje: 5, detalhe: "WDO ao vivo", ultima_analise: new Date(agora - 0.015 * h).toISOString(), proxima_analise: new Date(agora + 20e3).toISOString() },
+      { fonte: "youtube@bovespa", item: "canal.dol", nome: "@canal.dol", estado: "recuo", ativo: true, analisando: false, espectadores: 1200, desde: new Date(agora - 0.7 * h).toISOString(), chamadas_hoje: 5, detalhe: "WDO ao vivo", ultima_analise: new Date(agora - 0.015 * h).toISOString(), proxima_analise: new Date(agora + 20e3).toISOString() },
       { fonte: "youtube@bovespa", item: "canal.mini", nome: "@canal.mini", estado: "sem_aba", ativo: false, analisando: false, espectadores: 330, chamadas_hoje: 0, detalhe: "WIN ao vivo" },
       { fonte: "youtube@bovespa", item: "canal.win", nome: "@canal.win", estado: "lendo", ativo: true, analisando: true, espectadores: 2882, desde: new Date(agora - 0.3 * h).toISOString(), chamadas_hoje: 1, detalhe: "WIN ao vivo", ultima_analise: new Date(agora - 0.05 * h).toISOString(), proxima_analise: new Date(agora + 0.05 * h).toISOString(), ciclo_fim: new Date(agora + 0.2 * h).toISOString() },
       { fonte: "youtube@bovespa", item: "canal.wdo", nome: "@canal.wdo", estado: "lido", ativo: false, analisando: false, espectadores: 2517, chamadas_hoje: 0, detalhe: "leitura 11:20: sem marcação legível", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.2 * h).toISOString() },
@@ -1950,6 +1958,28 @@ const NO_AR = new Set(Object.keys(SITUACAO_LIVE));
 // conferência do Opus vêm juntas); "gravando" com a próxima leitura ainda por vir = aba aberta esperando a vez
 // (âmbar, com a contagem); "fila" = no ar sem aba (vermelho; a varredura ainda não chegou ou não há vaga pela
 // prioridade ou pela guarda); "lido" = já lido nesta volta (cinza).
+// Estado do SINAL do canal (07/12/2026, pedido do Diogo; `ciclo_sinal.py` publica em controle.ciclo:<fonte>): separado
+// do estado da live. Um canal no ar está "sem sinal aberto" ou com um sinal num destes passos.
+const ESTADO_SINAL = {
+  aberto: { cls: "good", t: "sinal aberto", dica: "O sinal nasceu e foi confirmado; a ordem segue o fluxo normal da ponte." },
+  canal_posicionado: { cls: "good", t: "canal posicionado", dica: "A live mostrou o canal dentro da operação." },
+  zerando: { cls: "warning", t: "confirmando zeragem", dica: "1.ª leitura com o ativo zerado; falta a 2.ª (30 s ou mais, em 10 min)." },
+  sumindo: { cls: "warning", t: "confirmando sumiço", dica: "A operação sumiu da tela uma vez; falta a 2.ª leitura sem ela (30 s ou mais, em 10 min)." },
+  encerrando: { cls: "warning", t: "confirmando saída", dica: "1.ª prova de saída manual do canal; falta a 2.ª (45 s ou mais, em 20 min) e a confirmação do Opus." },
+  vetado: { cls: "info", t: "encerramento vetado", dica: "O Opus não confirmou a saída; o sinal segue aberto e nova tentativa só depois de 30 min." },
+};
+function sinaisDoCanal(e, f, i) {
+  const chave = `ciclo:${f}${ctxLente === "bovespa" ? "@bovespa" : ""}`, canais = e.cicloSinais?.[chave]?.canais;
+  if (!canais) return null;  // a fonte ainda não publicou (código antigo ou sem leitura desde o reinício)
+  return canais[String(i.item ?? "").toLowerCase()] ?? [];
+}
+function htmlSinalDoCanal(e, f, i) {
+  const sinais = sinaisDoCanal(e, f, i);
+  if (sinais == null) return "";
+  if (!sinais.length) return `<span class="badge muted" title="Nenhum sinal aberto deste canal agora.">sem sinal aberto</span>`;
+  return sinais.map((s) => { const st = ESTADO_SINAL[s.estado] ?? ESTADO_SINAL.aberto;
+    return `<span class="badge ${st.cls}" title="${esc(`Sinal ${s.id}: ${st.dica}`)}">${esc(st.t)} · ${esc(String(s.ativo ?? ""))} ${s.direcao === "compra" ? "compra" : s.direcao === "venda" ? "venda" : ""}</span>`; }).join("");
+}
 function situacaoDe(i) {
   let k = i.estado;
   if ((i.analisando && ["fila", "lido", "ao_vivo", "gravando"].includes(k)) || k === "analisando") k = "lendo";
@@ -2002,6 +2032,7 @@ function htmlAoVivo(e) {
       const vez = s.ordem === 2 && i.proxima_analise
         ? `<span>próxima vez <b class="num" data-ate="${esc(i.proxima_analise)}">${textoContador(i.proxima_analise)}</b></span>` : "";
       return `<li><span class="badge ${s.cls}">${s.vivo ? `<i class="ponto vivo" aria-hidden="true"></i>` : ""}${esc(s.t)}</span> ${linkCanal(i.fonte, i.item, i.nome)}
+        <div class="meta sinal-do-canal">${htmlSinalDoCanal(e, f, i)}</div>
         <div class="meta">${vez}${i.espectadores != null ? `<span><b class="num">${inteiro(i.espectadores)}</b> espectadores</span>` : ""}${cat ? `<span class="badge muted">${esc(ROTULO_CATEGORIA[cat])}</span>` : ""}${i.ultima_analise ? `<span>última leitura <b class="num" data-desde="${esc(i.ultima_analise)}">${textoDesde(i.ultima_analise)}</b></span>` : ""}</div></li>`;
     }).join("");
     // contagem por situação, no topo do cartão: quantas lendo, conferindo, esperando e sem aba
@@ -2010,6 +2041,7 @@ function htmlAoVivo(e) {
     const situacoes = [...porSit.values()].sort((a, b) => a.s.ordem - b.s.ordem)
       .map(({ s, n }) => `<span class="badge ${s.cls}">${s.vivo ? `<i class="ponto vivo" aria-hidden="true"></i>` : ""}<b class="num">${n}</b> ${esc(s.t)}</span>`).join("");
     // o mercado sem prioridade fica com 1 live de propósito: diz isso no cartão (25/11/2026)
+    const comSinal = vivos.filter(({ i }) => (sinaisDoCanal(e, f, i) ?? []).length).length;
     const tetoAqui = tetoVigente(e, ctxLente, f);  // teto da fonte neste mercado (página Comandos, 07/12/2026)
     const avisos = [tetoAqui != null ? `<span title="Teto de lives abertas ao mesmo tempo, pela chave ${esc(rotuloPrioridade(e.prioridade))}. Muda em Comandos.">Teto: ${tetoAqui} ${tetoAqui === 1 ? "live" : "lives"}</span>` : "",
       login ? htmlBadge("critical", `${login} pede${login > 1 ? "m" : ""} login`, "alert") : "",
@@ -2019,13 +2051,13 @@ function htmlAoVivo(e) {
     return `<div class="cartao"><div class="titulo"><span class="nome-fonte">${FONTES[f]}</span> <span class="count">${vivos.length}</span></div>
       <div class="meta"><span>${(() => { const qual = foraDaLeitura || (f === "youtube" && leitura !== "todos") ? (leitura === "trader" ? " de traders" : " de robôs") : "";
         return vivos.length ? `${vivos.length} de ${itens.length} canais${qual} no ar` : `nenhum dos ${itens.length} canais${qual} no ar`; })()}</span>${avisos}</div>
-      ${situacoes ? `<div class="situacoes" aria-label="situação das lives no ar">${situacoes}</div>` : ""}
+      ${situacoes ? `<div class="situacoes" aria-label="situação das lives no ar">${situacoes}${e.cicloSinais?.[`ciclo:${f}${ctxLente === "bovespa" ? "@bovespa" : ""}`] ? `<span class="badge ${comSinal ? "good" : "muted"}"><b class="num">${comSinal}</b> com sinal aberto</span>` : ""}</div>` : ""}
       ${vivos.length ? `<ul class="lista rolavel" data-rolavel="aovivo-${f}">${linhas}</ul>` : ""}</div>`;
   }).filter(Boolean);
   if (!blocos.length) return "";
   return `<section class="painel" aria-labelledby="h-aovivo">
     <h2 id="h-aovivo">${ico("radio")} Ao vivo agora</h2>
-    <p class="nota">O que o detector achou no ar na última checagem de cada canal, separado da análise: estar aqui não quer dizer que já houve leitura nem sinal.</p>
+    <p class="nota">O que o detector achou no ar na última checagem de cada canal. Cada live tem dois estados: o da live (lendo, aguardando a vez, em recuo, sem slot) e o do sinal do canal (sem sinal aberto, sinal aberto, canal posicionado, confirmando zeragem, sumiço ou saída).</p>
     <div class="grade-cartoes">${blocos.join("")}</div>
   </section>`;
 }
