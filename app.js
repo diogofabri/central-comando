@@ -385,7 +385,9 @@ function fonteSupabase(cfg) {
                // botão de troca (13/11/2026): pedido do dashboard e plano vigente gravado pelo seguidor das máquinas
                maquinasPedido: ctl["maquinas:pedido"] ?? null, maquinasPlano: ctl["maquinas:plano"] ?? null,
                // switcher de prioridade dos navegadores (17/11/2026): "normal" | "bovespa" | "forex"
-               prioridade: ["bovespa", "forex"].includes(ctl["prioridade:navegadores"]) ? ctl["prioridade:navegadores"] : "normal",
+               prioridade: ["bovespa", "forex", "so_forex", "so_bovespa"].includes(ctl["prioridade:navegadores"]) ? ctl["prioridade:navegadores"] : "normal",
+               // tetos por fonte e mercado digitados na página Comandos (07/12/2026): valem enquanto a chave for a mesma
+               tetos: ctl["tetos:lives"] && typeof ctl["tetos:lives"] === "object" ? ctl["tetos:lives"] : null,
                // categoria de canal que o YouTube do Forex lê (22/11/2026): controle.leitura:youtube = todos | robo | trader
                leituraYoutube: ["robo", "trader"].includes(ctl["leitura:youtube"]) ? ctl["leitura:youtube"] : "todos",
                // segmento do Forex (30/11/2026): controle.segmento:forex = default | nasdaq | todos (lives e ordens)
@@ -450,7 +452,10 @@ function fonteSupabase(cfg) {
     // troca de máquina: o seguidor de cada máquina (`maquinas seguir`, a cada minuto) lê o pedido e aplica
     pedirTroca: (maquina) => sb.from("controle").upsert({ chave: "maquinas:pedido", valor: { operar: maquina, em: new Date().toISOString() } }).then(ok),
     // prioridade dos navegadores entre Forex e Bovespa (lida pelas fontes de vídeo a cada ~10 s)
-    comandarPrioridade: (modo) => sb.from("controle").upsert({ chave: "prioridade:navegadores", valor: modo }).then(ok),
+    // trocar de chave apaga os tetos digitados (pedido do Diogo, 07/12/2026): a chave nova entra com os padrões dela
+    comandarPrioridade: (modo) => sb.from("controle").upsert([{ chave: "prioridade:navegadores", valor: modo },
+      { chave: "tetos:lives", valor: { modo: null, valores: {}, em: new Date().toISOString() } }]).then(ok),
+    comandarTetos: (registro) => sb.from("controle").upsert({ chave: "tetos:lives", valor: registro }).then(ok),
     comandarLeituraYoutube: (modo) => sb.from("controle").upsert({ chave: "leitura:youtube", valor: modo }).then(ok),
     comandarSegmentoForex: (modo) => sb.from("controle").upsert({ chave: "segmento:forex", valor: modo }).then(ok),
     comandarModeloLeitura: (modo) => sb.from("controle").upsert({ chave: "modelo_leitura", valor: modo }).then(ok),
@@ -689,7 +694,8 @@ function fonteDemo() {
     async comandarSwing(suf, mapa) { s.execucaoBovespa.swing = mapa; },
     async pedirLogin(f) { s.loginFonte[f] = { ...s.loginFonte[f], estado: "aguardando", atualizado_em: new Date().toISOString() }; },
     async pedirTroca(maquina) { s.maquinasPedido = { operar: maquina, em: new Date().toISOString() }; },
-    async comandarPrioridade(modo) { s.prioridade = modo; },
+    async comandarPrioridade(modo) { s.prioridade = modo; s.tetos = null; },
+    async comandarTetos(registro) { s.tetos = registro; },
     async comandarLeituraYoutube(modo) { s.leituraYoutube = modo; },
     async comandarSegmentoForex(modo) { s.segmentoForex = modo; },
     async comandarModeloLeitura(modo) { s.modeloLeitura = modo; },
@@ -1996,9 +2002,8 @@ function htmlAoVivo(e) {
     const situacoes = [...porSit.values()].sort((a, b) => a.s.ordem - b.s.ordem)
       .map(({ s, n }) => `<span class="badge ${s.cls}">${s.vivo ? `<i class="ponto vivo" aria-hidden="true"></i>` : ""}<b class="num">${n}</b> ${esc(s.t)}</span>`).join("");
     // o mercado sem prioridade fica com 1 live de propósito: diz isso no cartão (25/11/2026)
-    const semPrio = ["forex", "bovespa"].includes(e.prioridade) && e.prioridade !== ctxLente
-      && (e.prioridade === "forex" || pregaoB3()?.aberto);  // Prioridade Bovespa só vale no pregão
-    const avisos = [semPrio ? `<span>Prioridade ${esc(CONTEXTOS[e.prioridade]?.nome ?? e.prioridade)}: este mercado fica com 1 live aberta</span>` : "",
+    const tetoAqui = tetoVigente(e, ctxLente, f);  // teto da fonte neste mercado (página Comandos, 07/12/2026)
+    const avisos = [tetoAqui != null ? `<span title="Teto de lives abertas ao mesmo tempo, pela chave ${esc(rotuloPrioridade(e.prioridade))}. Muda em Comandos.">Teto: ${tetoAqui} ${tetoAqui === 1 ? "live" : "lives"}</span>` : "",
       login ? htmlBadge("critical", `${login} pede${login > 1 ? "m" : ""} login`, "alert") : "",
                     desc ? `<span title="o detector não conseguiu dizer se está no ar">${desc} sem resposta</span>` : "",
                     foraDaLeitura ? (() => { const filtros = [ROT_LEITURA[leitura], seg !== "todos" ? `segmento ${ROTULO_SEGMENTO[seg]}` : ""].filter(Boolean).join(", ");
@@ -2267,9 +2272,46 @@ function htmlTrocaMaquina(e) {
 // Prioridade entre Forex e Bovespa (17/11/2026, pedido do Diogo): a CPU do VPS não dá para todas as lives dos dois
 // mercados. O mercado sem prioridade fica com no máximo 1 live aberta; "Bovespa" vale só no pregão da B3 e, nele, o
 // YouTube do Forex não abre lives de robô.
-const PRIORIDADES = [["bovespa", "Prioridade Bovespa", "No pregão da B3, o TikTok e o YouTube do Forex ficam com no máximo 1 live aberta cada (sem lives de robô no YouTube) e a Bovespa usa o resto da máquina. Fora do pregão, vale o Normal."],
-  ["normal", "Normal", "Sem prioridade: cada fonte abre quantas lives a CPU e a memória da máquina deixarem."],
-  ["forex", "Prioridade Forex", "O YouTube da Bovespa fica com no máximo 1 live aberta; o Forex usa o resto da máquina."]];
+// Tetos (07/12/2026, pedido do Diogo): 15 por fonte, repartidos entre Forex e Bovespa pela chave. Espelho de
+// shared-monitor-resources/monitor_core/tetos.py: mudou lá, muda aqui.
+const TETO_TOTAL = 15;
+const TETO_PADRAO = { normal: { forex: 8, bovespa: 7 }, forex: { forex: 12, bovespa: 3 }, bovespa: { forex: 3, bovespa: 12 },
+  so_forex: { forex: 15, bovespa: 0 }, so_bovespa: { forex: 0, bovespa: 15 } };
+const TETO_SEGMENTOS = [["youtube", "YouTube", "lives abertas"], ["tiktok", "TikTok", "lives abertas"], ["sites", "Sites", "sites lidos"],
+  ["agentes", "Agentes", "agentes que rodam"], ["telegram", "Telegram", "canais lidos"]];
+const PRIORIDADES = [["so_bovespa", "Apenas Bovespa", "Bovespa com 15 por fonte e Forex com 0: nada do Forex é lido até a chave mudar."],
+  ["bovespa", "Prioridade Bovespa", "Bovespa com 12 por fonte e Forex com 3 (sem lives de robô no YouTube do Forex). Fora do pregão da B3 o Forex fica com 15."],
+  ["normal", "Igual", "Reparte igual: Forex com 8 por fonte e Bovespa com 7."],
+  ["forex", "Prioridade Forex", "Forex com 12 por fonte e Bovespa com 3."],
+  ["so_forex", "Apenas Forex", "Forex com 15 por fonte e Bovespa com 0: nada da Bovespa é lido até a chave mudar."]];
+const rotuloPrioridade = (modo) => (PRIORIDADES.find(([k]) => k === (modo ?? "normal")) ?? PRIORIDADES[2])[1];
+// valor digitado (só vale na chave em que foi digitado) ou o padrão da chave
+function tetoDigitado(e, ctx, seg) {
+  const modo = e.prioridade ?? "normal", v = e.tetos?.modo === modo ? e.tetos?.valores?.[ctx]?.[seg] : null;
+  return Number.isInteger(v) && v >= 0 && v <= 100 ? v : null;
+}
+function tetoVigente(e, ctx, seg) {
+  if (!TETO_SEGMENTOS.some(([k]) => k === seg) || !TETO_PADRAO.normal[ctx] && TETO_PADRAO.normal[ctx] !== 0) return null;
+  const modo = e.prioridade ?? "normal", dig = tetoDigitado(e, ctx, seg);
+  if (dig != null) return dig;
+  if (modo === "bovespa" && ctx === "forex" && !pregaoB3()?.aberto) return TETO_TOTAL;
+  return TETO_PADRAO[modo]?.[ctx] ?? null;
+}
+// rascunho do que o Diogo está digitando: sobrevive ao redesenho de 30 s e some ao trocar de chave ou ao confirmar
+let rascunhoTetos = null;
+function htmlTetos(e) {
+  const modo = e.prioridade ?? "normal";
+  if (rascunhoTetos && rascunhoTetos.modo !== modo) rascunhoTetos = null;
+  const valor = (ctx, seg) => rascunhoTetos?.valores?.[ctx]?.[seg] ?? tetoDigitado(e, ctx, seg) ?? TETO_PADRAO[modo][ctx];
+  const mudou = !!rascunhoTetos, proprio = e.tetos?.modo === modo;
+  const celula = (ctx, seg, nome) => `<td><input type="number" class="teto-campo" min="0" max="100" step="1" inputmode="numeric" data-teto="${ctx}:${seg}" value="${esc(String(valor(ctx, seg)))}" aria-label="Teto de ${nome} ${ctx === "forex" ? "no Forex" : "na Bovespa"}"></td>`;
+  return `<div class="tetos"><table class="tetos-tabela"><caption>Teto por fonte e mercado na chave <b>${esc(rotuloPrioridade(modo))}</b>${proprio ? " (valores seus)" : " (padrão da chave)"}</caption>
+    <thead><tr><th scope="col">Fonte</th><th scope="col">Forex</th><th scope="col">Bovespa</th></tr></thead>
+    <tbody>${TETO_SEGMENTOS.map(([seg, nome, oque]) => `<tr><th scope="row">${nome}<small>${oque}</small></th>${celula("forex", seg, nome)}${celula("bovespa", seg, nome)}</tr>`).join("")}</tbody></table>
+    <p class="tetos-acoes"><button type="button" class="btn pequeno" data-acao="tetos-ok"${mudou ? "" : " disabled"}>${ico("check")} OK, aplicar</button>
+      ${mudou || proprio ? `<button type="button" class="btn pequeno" data-acao="tetos-padrao">Voltar ao padrão da chave</button>` : ""}</p>
+    <p class="meta">Zero = a fonte não lê nada naquele mercado. Trocar de chave (aqui ou na troca automática do pregão) volta aos padrões dela e apaga o que foi digitado. Vale em até 1 min, sem reiniciar.</p></div>`;
+}
 
 // troca automática (20/11/2026, pedido do Diogo; monitor_lives/prioridade_auto.py, pelo seguidor do VPS)
 const PRIORIDADE_AUTO = "Troca sozinho nos dias de pregão da B3: Prioridade Bovespa às 08:45 de Brasília (15 min antes da abertura) e Prioridade Forex às 18:30 (fecho). Uma troca feita aqui vale até o próximo horário.";
@@ -2280,8 +2322,7 @@ function htmlPrioridade(e) {
   const atual = e.prioridade ?? "normal";
   const voltar = desfazerPrioridade && Date.now() < desfazerPrioridade.ate && desfazerPrioridade.anterior !== atual
     ? `<button type="button" class="btn pequeno" data-acao="prioridade" data-modo="${desfazerPrioridade.anterior}" data-desfazer="1">${ico("back")} Desfazer</button>` : "";
-  if (voltar) return htmlPrioridadeSeletor(atual) + voltar;
-  return htmlPrioridadeSeletor(atual);
+  return htmlPrioridadeSeletor(atual) + voltar + htmlTetos(e);
 }
 function htmlPrioridadeSeletor(atual) {
   return `<span class="segmentado prioridade" role="group" aria-label="Prioridade dos navegadores" title="${esc(PRIORIDADE_AUTO)}"><span class="seg-rot">Lives</span>${PRIORIDADES.map(([k, rot, dica]) =>
@@ -3722,7 +3763,7 @@ function htmlPainelExecucao(f, ids) {  // bloco de uma fonte na página Comandos
 // página só para tudo que GRAVA no banco. Painel, Consolidado e páginas de análise passam a mostrar só o estado, com o
 // link para cá. Ficam fora daqui, de propósito: "Pausar todos" (topo, emergência) e Day trade/Swing de cada sinal.
 function htmlEstadoComandos(e) {
-  const fx = ctxLente === "forex", pri = (PRIORIDADES.find(([k]) => k === (e.prioridade ?? "normal")) ?? PRIORIDADES[1])[1];
+  const fx = ctxLente === "forex", pri = rotuloPrioridade(e.prioridade);
   const leitura = { todos: "tudo", robo: "só robôs", trader: "só traders" }[e.leituraYoutube ?? "todos"];
   const partes = [`Lives: <b>${pri}</b>`];
   if (fx) partes.push(`YouTube lê: <b>${leitura}</b>`, `Operar: <b>${ROTULO_SEGMENTO[e.segmentoForex ?? "todos"]}</b>`, `Consenso <b>${e.consensoLigado ? "ligado" : "desligado"}</b>`,
@@ -3787,7 +3828,7 @@ function vistaComandos(foco) {
     </dl></section>`;
   const blocoLeitura = `<section class="painel" aria-labelledby="h-cmd-leitura"><h2 id="h-cmd-leitura">${ico("target")} Leitura</h2>
     <dl class="cmd-lista">
-      ${cmd("Prioridade das lives", "Quem fica com a máquina quando não dá para abrir tudo. Troca sozinha nos dias de pregão: Bovespa às 08:45 e Forex às 18:30 de Brasília.", htmlPrioridade(e))}
+      ${cmd("Prioridade e teto das lives", "Reparte 15 por fonte entre Forex e Bovespa: a chave põe os valores e você pode trocar cada um e confirmar no OK. Troca sozinha nos dias de pregão: Prioridade Bovespa às 08:45 e Prioridade Forex às 18:30 de Brasília.", htmlPrioridade(e))}
       ${fx ? cmd("Canais do YouTube", "Quais categorias da lista abrem live: todas, só os robôs ou só os traders ao vivo.", htmlLeituraYoutube(e)) : ""}
       ${fx ? cmd("Segmento do Forex", "Default = commodities, cripto, forex, US30 e US100; NASDAQ = Futuros e Minis ES/NQ (NQ, ES, DAX, Dow); All = tudo. Vale para as lives do YouTube e do TikTok e para as ordens novas.", htmlSegmentoForex(e)) : ""}
       ${fx ? cmd("Consenso", "Ligado: só sai sinal quando vários canais concordam. Desligado: cada canal gera o seu sinal.",
@@ -4381,7 +4422,7 @@ function comandosDoLog(linhas) {
       }
     }
     else if (l.chave === "consenso:modo") item(`Consenso ${d === true ? "ligado" : "desligado"} (TikTok e YouTube)`, { ctx: "forex" });
-    else if (l.chave === "prioridade:navegadores") item(`Lives: ${(PRIORIDADES.find(([k]) => k === d) ?? [0, d])[1]}`,
+    else if (l.chave === "prioridade:navegadores") item(`Lives: ${rotuloPrioridade(d)}`,
       { ctx: "todos", auto: autos.some((x) => Math.abs(x - new Date(l.em).getTime()) < 15e3) });
     else if (l.chave === "zoom:ligado") item(`Sala do Zoom ${d === true ? "ligada" : "desligada"}`, { ctx: "forex" });
     else if (l.chave === "segmento:forex") item(`Forex opera: ${ROTULO_SEGMENTO[d] ?? d}`, { ctx: "forex" });
@@ -4528,10 +4569,24 @@ document.addEventListener("click", (ev) => {
   if (acao === "prioridade") {
     const modo = b.dataset.modo;
     if (modo === (estado.prioridade ?? "normal")) return;
+    rascunhoTetos = null;  // a chave nova traz os valores dela: o que estava digitado sai
     desfazerPrioridade = b.dataset.desfazer ? null : { anterior: estado.prioridade ?? "normal", ate: Date.now() + 8000 };
     if (desfazerPrioridade) setTimeout(() => { if (desfazerPrioridade && Date.now() >= desfazerPrioridade.ate) { desfazerPrioridade = null; render(); } }, 8200);
     b.disabled = true; b.classList.add("ocupado");
-    return agir(() => fonte.comandarPrioridade(modo), { texto: `Lives: ${(PRIORIDADES.find(([k]) => k === modo) ?? [0, modo])[1]}`, ctx: "todos" });
+    return agir(() => fonte.comandarPrioridade(modo), { texto: `Lives: ${rotuloPrioridade(modo)} (tetos no padrão da chave)`, ctx: "todos" });
+  }
+  if (acao === "tetos-ok" || acao === "tetos-padrao") {
+    const modo = estado.prioridade ?? "normal", padrao = acao === "tetos-padrao";
+    const valores = { forex: {}, bovespa: {} };
+    for (const ctx of ["forex", "bovespa"]) for (const [seg] of TETO_SEGMENTOS)
+      valores[ctx][seg] = padrao ? TETO_PADRAO[modo][ctx] : (rascunhoTetos?.valores?.[ctx]?.[seg] ?? tetoDigitado(estado, ctx, seg) ?? TETO_PADRAO[modo][ctx]);
+    const linha = (ctx) => TETO_SEGMENTOS.map(([seg, nome]) => `${nome} ${valores[ctx][seg]}`).join(", ");
+    const zeros = ["forex", "bovespa"].flatMap((ctx) => TETO_SEGMENTOS.filter(([seg]) => valores[ctx][seg] === 0).map(([, nome]) => `${nome} ${ctx === "forex" ? "do Forex" : "da Bovespa"}`));
+    if (!confirm(`${padrao ? "Voltar aos padrões" : "Aplicar os tetos"} na chave ${rotuloPrioridade(modo)}?\n\nForex: ${linha("forex")}\nBovespa: ${linha("bovespa")}${zeros.length ? `\n\nATENÇÃO: com zero, param de ler: ${zeros.join(", ")}.` : ""}\n\nVale em até 1 min. Ao trocar de chave, voltam os padrões da chave nova.`)) return;
+    rascunhoTetos = null;
+    b.disabled = true; b.classList.add("ocupado");
+    return agir(() => fonte.comandarTetos(padrao ? { modo: null, valores: {}, em: new Date().toISOString() } : { modo, valores, em: new Date().toISOString() }),
+      { texto: padrao ? `Tetos: padrão da chave ${rotuloPrioridade(modo)}` : `Tetos (${rotuloPrioridade(modo)}): Forex ${linha("forex")}; Bovespa ${linha("bovespa")}`, ctx: "todos" });
   }
   if (acao === "estrategia") {
     const p = (estadoBruto?.estrategias ?? []).find((x) => String(x.id) === b.dataset.id), aprovar = b.dataset.decisao === "aprovar";
@@ -4623,6 +4678,17 @@ function definirFiltro(sym) {
   render();
 }
 
+// tetos (07/12/2026): cada tecla vai para o rascunho, que sobrevive ao redesenho; só o OK grava no banco
+document.addEventListener("input", (ev) => {
+  const campo = ev.target.closest?.("input[data-teto]");
+  if (!campo) return;
+  const [ctx, seg] = campo.dataset.teto.split(":"), modo = estado?.prioridade ?? "normal", n = Math.round(Number(campo.value));
+  if (campo.value === "" || !Number.isFinite(n) || n < 0 || n > 100) { campo.setAttribute("aria-invalid", "true"); return; }
+  campo.removeAttribute("aria-invalid");
+  if (!rascunhoTetos || rascunhoTetos.modo !== modo) rascunhoTetos = { modo, valores: { forex: {}, bovespa: {} } };
+  rascunhoTetos.valores[ctx][seg] = n;
+  document.querySelector("[data-acao='tetos-ok']")?.removeAttribute("disabled");
+});
 document.addEventListener("change", (ev) => {
   if (ev.target.matches("select[data-acao='filtro-lista']") && ev.target.value) definirFiltro(ev.target.value);
   if (ev.target.matches("select[data-acao='hist-ativo']")) {  // só filtra a tela; o foco volta ao seletor depois do redesenho

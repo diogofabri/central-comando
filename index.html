@@ -584,6 +584,16 @@ main.uma > p.nota { margin-top: 0; }
 /* execução no MT5: modalidades (Todos, Demo, Real, Sem disparo) e botões por canal; o estado vai escrito, não só na cor */
 .modalidades { margin-top: 4px; }
 /* 13 (auditoria de 17/11/2026): modalidade é filtro, não aba; as abas ficam só para fonte e canal */
+.tetos { margin-top: 12px; max-width: 460px; }
+.tetos-tabela { border-collapse: collapse; width: 100%; font-size: 14px; }
+.tetos-tabela caption { text-align: left; color: var(--ink-2); padding-bottom: 6px; }
+.tetos-tabela th, .tetos-tabela td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.tetos-tabela thead th { color: var(--ink-3); font-weight: 600; }
+.tetos-tabela tbody th { font-weight: 600; }
+.tetos-tabela tbody th small { display: block; font-weight: 400; color: var(--ink-3); font-size: 12px; }
+.teto-campo { width: 72px; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.teto-campo[aria-invalid] { border-color: var(--critical, #b3261e); }
+.tetos-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
 .segmentado { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); width: fit-content; max-width: 100%; }
 .segmentado .seg-rot { font-size: 14px; color: var(--ink-3); padding: 0 8px 0 10px; }
 .segmentado a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; color: var(--ink-2); text-decoration: none; font-size: 14px; }
@@ -1131,6 +1141,6 @@ a.nome-fonte:hover { text-decoration: underline; text-underline-offset: 3px; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=3"></script>
 <script src="ambiente.js?v=3"></script>
-<script src="app.js?v=168"></script>
+<script src="app.js?v=169"></script>
 </body>
 </html>
