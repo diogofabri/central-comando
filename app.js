@@ -55,7 +55,7 @@ function lente(bruto, ctx) {
   const doCtx = (linhas) => (linhas ?? []).filter((r) => ctxDe(r.fonte) === ctx).map((r) => ({ ...r, fonte: baseDe(r.fonte) }));
   const chaves = (obj) => Object.fromEntries(Object.entries(obj ?? {}).filter(([k]) => ctxDe(k) === ctx).map(([k, v]) => [baseDe(k), v]));
   return { ...bruto, contexto: ctx,
-    monitorFontes: doCtx(bruto.monitorFontes), monitorItens: doCtx(bruto.monitorItens), monitorSinais: doCtx(bruto.monitorSinais),
+    monitorFontes: doCtx(bruto.monitorFontes), monitorItens: estadoDeLive(doCtx(bruto.monitorItens)), monitorSinais: doCtx(bruto.monitorSinais),
     monitorResultados: doCtx(bruto.monitorResultados), monitorOrdens: doCtx(bruto.monitorOrdens), monitorMaquinas: doCtx(bruto.monitorMaquinas),
     monitorComando: chaves(bruto.monitorComando),
     // controles que ainda são só do Forex (painel dos agentes, termômetro e login): vazios nos outros contextos; a execução
@@ -93,32 +93,44 @@ function modoNoCtx(modo) {
 // fontes que não são contêiner: rodam na sessão do Claude Code a cada N min (monitor_fontes.proxima_execucao)
 const FONTES_PERIODICAS = new Set(["agentes", "tradingview", "telegram"]);  // rodadas pelo executor (sem live): contador até a próxima rodada
 // ordem na lista: o que está acontecendo agora primeiro
-const ORDEM_ESTADO = { lendo: 0, conferindo: 0, espera: 1, recuo: 1, sem_aba: 2, sem_slot: 3, bloqueio_youtube: 3, gravando: 0, aberto: 0, analisando: 1, proximo: 1, fila: 2, lido: 2, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
-const ROTULO_ESTADO = { lendo: "lendo agora", conferindo: "IA conferindo o sinal", espera: "aguardando a vez", recuo: "em recuo (resultado repetido)",
-  sem_aba: "na fila, sem aba", sem_slot: "sem slot disponível, aguardando", bloqueio_youtube: "bloqueado pelo YouTube, nova tentativa em 60 min", gravando: "capturando", analisando: "IA analisando", fila: "aguardando a vez", lido: "já analisado", offline: "offline",
-  desconhecido: "desconhecido", aberto: "sinal aberto", executado: "encerrado", bloqueado: "bloqueado",
-  ao_vivo: "ao vivo", login_necessario: "pede login", proximo: "próximo", sem_sinal: "sem sinal", sem_dados: "sem dados",
+// Estados em duas camadas (07/12/2026, rascunho v3 do Diogo): os nomes são os de
+// shared-monitor-resources/monitor_core/estados.py. Camada 1 = live do canal (TikTok e YouTube); camada 2 = sinal do
+// canal (ESTADO_SINAL, mais abaixo). Os itens das outras fontes (sites, agentes, telegram) têm vocabulário próprio.
+// Máquina que ainda publica o nome antigo (PC do ambiente Real, Mac) é traduzida na entrada por ESTADO_LIVE_ANTIGO;
+// tirar a tradução quando as duas estiverem no código novo.
+const ESTADO_LIVE_ANTIGO = { offline: "OFFLINE", desconhecido: "DESCONHECIDO", login_necessario: "LOGIN_NECESSARIO", "aguardando checagem": "AGUARDANDO_CHECAGEM",
+  ao_vivo: "DETECTADA", sem_slot: "AGUARDANDO_SLOT", sem_aba: "FILA_ABERTURA", fila: "FILA_ABERTURA", gravando: "CAPTURANDO", espera: "PRONTA_PREFILTRO",
+  recuo: "EM_RECUO_ADAPTATIVO", lendo: "ANALISANDO_IA", analisando: "ANALISANDO_IA", conferindo: "CONFIRMANDO_IA", lido: "CICLO_CONCLUIDO", bloqueio_youtube: "BLOQUEADO_COOLDOWN" };
+const ESTADO_SINAL_ANTIGO = { aberto: "SINAL_ABERTO", canal_posicionado: "CANAL_POSICIONADO", zerando: "CONFIRMANDO_ZERAGEM", sumindo: "CONFIRMANDO_SUMICO",
+  encerrando: "CONFIRMANDO_SAIDA", vetado: "ENCERRAMENTO_VETADO", pendente_cancelada: "PENDENTE_CANCELADA", encerrado: "SINAL_ENCERRADO" };
+const FONTE_DE_LIVE = (f) => /^(tiktok|youtube)(@|$)/.test(String(f ?? ""));
+const estadoDeLive = (linhas) => (linhas ?? []).map((r) => (FONTE_DE_LIVE(r.fonte) && ESTADO_LIVE_ANTIGO[r.estado] ? { ...r, estado: ESTADO_LIVE_ANTIGO[r.estado] } : r));
+const ORDEM_ESTADO = { ANALISANDO_IA: 0, CONFIRMANDO_IA: 0, CAPTURANDO: 0, PRONTA_PREFILTRO: 1, EM_RECUO_ADAPTATIVO: 1, FILA_ABERTURA: 2, CICLO_CONCLUIDO: 2,
+  AGUARDANDO_SLOT: 3, BLOQUEADO_COOLDOWN: 3, EXCLUIDA_REGRA: 4,
+  aberto: 0, proximo: 1, bloqueado: 3, executado: 4, sem_sinal: 5, sem_dados: 6, erro: 6 };
+const ROTULO_ESTADO = { ANALISANDO_IA: "lendo agora", CONFIRMANDO_IA: "IA conferindo o sinal", PRONTA_PREFILTRO: "aguardando a vez", EM_RECUO_ADAPTATIVO: "em recuo (resultado repetido)",
+  FILA_ABERTURA: "na fila de abertura", AGUARDANDO_SLOT: "sem slot disponível, aguardando", BLOQUEADO_COOLDOWN: "bloqueado pelo YouTube, nova tentativa em 60 min",
+  CAPTURANDO: "capturando", CICLO_CONCLUIDO: "já lido nesta volta", OFFLINE: "offline", DESCONHECIDO: "desconhecido", DETECTADA: "detectado",
+  LOGIN_NECESSARIO: "pede login", EXCLUIDA_REGRA: "fora pela chave", AGUARDANDO_CHECAGEM: "aguardando checagem",
+  aberto: "sinal aberto", executado: "encerrado", bloqueado: "bloqueado", proximo: "próximo", sem_sinal: "sem sinal", sem_dados: "sem dados",
   erro: "erro", expirado: "vencido" };
 // Situação de cada live (23/11/2026, pedido do Diogo: saber o que está sendo processado agora e o que está na fila).
-// A cor acompanha o rótulo, nunca o substitui: verde = lendo o print agora; azul = a IA confere o sinal (o Opus, fora
-// da vez); âmbar = aba aberta esperando a vez, com a contagem; vermelho = no ar mas sem aba (a guarda de CPU/RAM barrou)
-// ou na fila da varredura; cinza = já lido nesta volta. `ordem` arruma a lista do que roda para o que espera.
 const SITUACAO_LIVE = {
-  lendo: { cls: "good", t: "lendo agora", vivo: true, ordem: 0 },
-  gravando: { cls: "good", t: "lendo agora", vivo: true, ordem: 0 },
-  conferindo: { cls: "info", t: "IA conferindo o sinal", vivo: true, ordem: 1 },
-  analisando: { cls: "info", t: "IA analisando", vivo: true, ordem: 1 },
-  espera: { cls: "warning", t: "aguardando a vez", ordem: 2 },
+  ANALISANDO_IA: { cls: "good", t: "lendo agora", vivo: true, ordem: 0 },
+  CAPTURANDO: { cls: "good", t: "lendo agora", vivo: true, ordem: 0 },
+  CONFIRMANDO_IA: { cls: "info", t: "IA conferindo o sinal", vivo: true, ordem: 1 },
+  PRONTA_PREFILTRO: { cls: "warning", t: "aguardando a vez", ordem: 2 },
   // 07/12/2026: o canal devolveu o mesmo resultado 2+ vezes e é relido mais devagar (60 a 90 s com operação, até 180 s sem)
-  recuo: { cls: "muted", t: "em recuo (resultado repetido)", ordem: 2.5 },
-  fila: { cls: "warning", t: "aguardando a vez", ordem: 3 },
-  sem_aba: { cls: "critical", t: "na fila, sem aba", ordem: 4 },
-  // 30/11/2026: no ar, mas fora do limite de abas (ou sem CPU/RAM): espera uma live de menos audiência sair
-  sem_slot: { cls: "muted", t: "sem slot disponível, aguardando", ordem: 4.5 },
+  EM_RECUO_ADAPTATIVO: { cls: "muted", t: "em recuo (resultado repetido)", ordem: 2.5 },
+  FILA_ABERTURA: { cls: "critical", t: "na fila de abertura", ordem: 4 },
   // 30/11/2026: o YouTube recusou a live mesmo com o roteiro (menu, avatar AO VIVO, duas recargas): 60 min de espera
-  bloqueio_youtube: { cls: "critical", t: "bloqueado pelo YouTube, nova tentativa em 60 min", ordem: 4.2 },
-  lido: { cls: "muted", t: "já lido nesta volta", ordem: 5 },
-  ao_vivo: { cls: "muted", t: "detectado", ordem: 6 },
+  BLOQUEADO_COOLDOWN: { cls: "critical", t: "bloqueado pelo YouTube, nova tentativa em 60 min", ordem: 4.2 },
+  // 30/11/2026: no ar, mas fora do limite de abas (ou sem CPU/RAM): espera uma live de menos audiência sair
+  AGUARDANDO_SLOT: { cls: "muted", t: "sem slot disponível, aguardando", ordem: 4.5 },
+  // 07/12/2026: no ar, mas a chave de categoria, segmento ou prioridade deixa de fora de propósito
+  EXCLUIDA_REGRA: { cls: "muted", t: "fora pela chave", ordem: 4.8 },
+  CICLO_CONCLUIDO: { cls: "muted", t: "já lido nesta volta", ordem: 5 },
+  DETECTADA: { cls: "muted", t: "detectado", ordem: 6 },
 };
 const RESULTADO = { aprovada: "Aprovada", ajustada: "Ajustada", descartada: "Descartada", expirada: "Expirou" };
 const TIPO_EVENTO = { acao: "ação", aprendizado: "aprendizado", alerta: "alerta", resumo: "resumo", erro: "erro" };
@@ -584,9 +596,9 @@ function fonteDemo() {
       .concat(["youtube@bovespa"]).map((fonte) => ({ fonte, maquina: /^(tiktok|youtube|sites)/.test(fonte) ? "mac" : "vps",
         visto_em: new Date(agora - 6e4).toISOString() })),
     cicloSinais: { "ciclo:youtube@bovespa": { em: new Date(agora).toISOString(), canais: {
-      "canal.ind": [{ id: 101, ativo: "WIN", direcao: "compra", estado: "canal_posicionado" }],
-      "canal.dol": [{ id: 102, ativo: "WDO", direcao: "venda", estado: "zerando" }],
-      "canal.win": [{ id: 103, ativo: "WIN", direcao: "venda", estado: "aberto" }, { id: 104, ativo: "WDO", direcao: "compra", estado: "encerrando" }] } } },
+      "canal.ind": [{ id: 101, ativo: "WIN", direcao: "compra", estado: "CANAL_POSICIONADO" }],
+      "canal.dol": [{ id: 102, ativo: "WDO", direcao: "venda", estado: "CONFIRMANDO_ZERAGEM" }],
+      "canal.win": [{ id: 103, ativo: "WIN", direcao: "venda", estado: "SINAL_ABERTO" }, { id: 104, ativo: "WDO", direcao: "compra", estado: "CONFIRMANDO_SAIDA" }] } } },
     monitorFontes: [
       { fonte: "tiktok", ligado: true, vagas: "5 vagas", resumo: "1 gravando, 0 na fila, 1 em análise", atualizado_em: new Date(agora).toISOString() },
       { fonte: "telegram", ligado: true, vagas: "2 canais", resumo: "SureShotFX, SureShotFX Signals (FREE): 1 sinais abertos, leitura a cada 5 min", atualizado_em: new Date(agora - 2 * 6e4).toISOString(), ultima_execucao: new Date(agora - 2 * 6e4).toISOString(), proxima_execucao: new Date(agora + 3 * 6e4).toISOString(), intervalo_min: 5 },
@@ -595,16 +607,16 @@ function fonteDemo() {
       { fonte: "agentes", ligado: true, vagas: "5 ativos · cruzamento-medias", resumo: "1 sinal(is) aberto(s) · próxima rodada 10:30", atualizado_em: new Date(agora - 0.1 * h).toISOString(), ultima_execucao: new Date(agora - 0.1 * h).toISOString(), proxima_execucao: new Date(agora + 0.4 * h).toISOString(), intervalo_min: 30 },
     ],
     monitorItens: [
-      { fonte: "youtube@bovespa", item: "canal.ind", nome: "@canal.ind", estado: "conferindo", ativo: true, analisando: true, espectadores: 940, desde: new Date(agora - 0.5 * h).toISOString(), chamadas_hoje: 3, detalhe: "WIN ao vivo", ultima_analise: new Date(agora - 0.01 * h).toISOString() },
-      { fonte: "youtube@bovespa", item: "canal.acoes", nome: "@canal.acoes", estado: "espera", ativo: true, analisando: false, espectadores: 610, desde: new Date(agora - 0.6 * h).toISOString(), chamadas_hoje: 4, detalhe: "ações ao vivo", ultima_analise: new Date(agora - 0.02 * h).toISOString(), proxima_analise: new Date(agora + 40e3).toISOString() },
-      { fonte: "youtube@bovespa", item: "canal.dol", nome: "@canal.dol", estado: "recuo", ativo: true, analisando: false, espectadores: 1200, desde: new Date(agora - 0.7 * h).toISOString(), chamadas_hoje: 5, detalhe: "WDO ao vivo", ultima_analise: new Date(agora - 0.015 * h).toISOString(), proxima_analise: new Date(agora + 20e3).toISOString() },
-      { fonte: "youtube@bovespa", item: "canal.mini", nome: "@canal.mini", estado: "sem_aba", ativo: false, analisando: false, espectadores: 330, chamadas_hoje: 0, detalhe: "WIN ao vivo" },
-      { fonte: "youtube@bovespa", item: "canal.win", nome: "@canal.win", estado: "lendo", ativo: true, analisando: true, espectadores: 2882, desde: new Date(agora - 0.3 * h).toISOString(), chamadas_hoje: 1, detalhe: "WIN ao vivo", ultima_analise: new Date(agora - 0.05 * h).toISOString(), proxima_analise: new Date(agora + 0.05 * h).toISOString(), ciclo_fim: new Date(agora + 0.2 * h).toISOString() },
-      { fonte: "youtube@bovespa", item: "canal.wdo", nome: "@canal.wdo", estado: "lido", ativo: false, analisando: false, espectadores: 2517, chamadas_hoje: 0, detalhe: "leitura 11:20: sem marcação legível", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.2 * h).toISOString() },
-      { fonte: "tiktok", item: "canal.fx", nome: "@canal.fx", estado: "gravando", ativo: true, analisando: true, espectadores: 87, desde: new Date(agora - 0.4 * h).toISOString(), chamadas_hoje: 2, detalhe: "XAUUSD ao vivo", ultima_analise: new Date(agora - 0.07 * h).toISOString(), proxima_analise: new Date(agora + 0.03 * h).toISOString(), ciclo_fim: new Date(agora + 0.2 * h).toISOString() },
-      { fonte: "tiktok", item: "outro", nome: "@outro", estado: "offline", ativo: false, analisando: false, chamadas_hoje: 0 },
-      { fonte: "tiktok", item: "canal.b", nome: "@canal.b", estado: "lido", ativo: false, analisando: false, espectadores: 120, chamadas_hoje: 0, detalhe: "leitura 18:52: XAUUSD compra 4010", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.2 * h).toISOString(), ciclo_fim: new Date(agora + 0.22 * h).toISOString() },
-      { fonte: "tiktok", item: "canal.c", nome: "@canal.c", estado: "fila", ativo: false, analisando: false, espectadores: 64, chamadas_hoje: 0 },
+      { fonte: "youtube@bovespa", item: "canal.ind", nome: "@canal.ind", estado: "CONFIRMANDO_IA", ativo: true, analisando: true, espectadores: 940, desde: new Date(agora - 0.5 * h).toISOString(), chamadas_hoje: 3, detalhe: "WIN ao vivo", ultima_analise: new Date(agora - 0.01 * h).toISOString() },
+      { fonte: "youtube@bovespa", item: "canal.acoes", nome: "@canal.acoes", estado: "PRONTA_PREFILTRO", ativo: true, analisando: false, espectadores: 610, desde: new Date(agora - 0.6 * h).toISOString(), chamadas_hoje: 4, detalhe: "ações ao vivo", ultima_analise: new Date(agora - 0.02 * h).toISOString(), proxima_analise: new Date(agora + 40e3).toISOString() },
+      { fonte: "youtube@bovespa", item: "canal.dol", nome: "@canal.dol", estado: "EM_RECUO_ADAPTATIVO", ativo: true, analisando: false, espectadores: 1200, desde: new Date(agora - 0.7 * h).toISOString(), chamadas_hoje: 5, detalhe: "WDO ao vivo", ultima_analise: new Date(agora - 0.015 * h).toISOString(), proxima_analise: new Date(agora + 20e3).toISOString() },
+      { fonte: "youtube@bovespa", item: "canal.mini", nome: "@canal.mini", estado: "FILA_ABERTURA", ativo: false, analisando: false, espectadores: 330, chamadas_hoje: 0, detalhe: "WIN ao vivo" },
+      { fonte: "youtube@bovespa", item: "canal.win", nome: "@canal.win", estado: "ANALISANDO_IA", ativo: true, analisando: true, espectadores: 2882, desde: new Date(agora - 0.3 * h).toISOString(), chamadas_hoje: 1, detalhe: "WIN ao vivo", ultima_analise: new Date(agora - 0.05 * h).toISOString(), proxima_analise: new Date(agora + 0.05 * h).toISOString(), ciclo_fim: new Date(agora + 0.2 * h).toISOString() },
+      { fonte: "youtube@bovespa", item: "canal.wdo", nome: "@canal.wdo", estado: "CICLO_CONCLUIDO", ativo: false, analisando: false, espectadores: 2517, chamadas_hoje: 0, detalhe: "leitura 11:20: sem marcação legível", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.2 * h).toISOString() },
+      { fonte: "tiktok", item: "canal.fx", nome: "@canal.fx", estado: "CAPTURANDO", ativo: true, analisando: true, espectadores: 87, desde: new Date(agora - 0.4 * h).toISOString(), chamadas_hoje: 2, detalhe: "XAUUSD ao vivo", ultima_analise: new Date(agora - 0.07 * h).toISOString(), proxima_analise: new Date(agora + 0.03 * h).toISOString(), ciclo_fim: new Date(agora + 0.2 * h).toISOString() },
+      { fonte: "tiktok", item: "outro", nome: "@outro", estado: "OFFLINE", ativo: false, analisando: false, chamadas_hoje: 0 },
+      { fonte: "tiktok", item: "canal.b", nome: "@canal.b", estado: "CICLO_CONCLUIDO", ativo: false, analisando: false, espectadores: 120, chamadas_hoje: 0, detalhe: "leitura 18:52: XAUUSD compra 4010", ultima_analise: new Date(agora - 0.1 * h).toISOString(), proxima_analise: new Date(agora + 0.2 * h).toISOString(), ciclo_fim: new Date(agora + 0.22 * h).toISOString() },
+      { fonte: "tiktok", item: "canal.c", nome: "@canal.c", estado: "FILA_ABERTURA", ativo: false, analisando: false, espectadores: 64, chamadas_hoje: 0 },
       { fonte: "sites", item: "foresignal:EURUSD", nome: "Foresignal · EUR/USD", estado: "aberto", ativo: true, analisando: false, desde: new Date(agora - 1 * h).toISOString(), chamadas_hoje: 1, detalhe: "compra · válido até 07:51" },
       { fonte: "telegram", item: "SureShotFX_Signals:XAUUSD", nome: "SureShotFX Signals (FREE) · XAUUSD", estado: "aberto", ativo: true, analisando: false, desde: new Date(agora - 0.2 * h).toISOString(), chamadas_hoje: 1, detalhe: "compra · vale até 14:36 UTC", ultima_analise: new Date(agora - 2 * 6e4).toISOString(), proxima_analise: new Date(agora + 3 * 6e4).toISOString() },
       { fonte: "telegram", item: "sureshot_fx:", nome: "SureShotFX · sem sinais", estado: "sem_sinal", ativo: false, analisando: false, chamadas_hoje: 0, detalhe: "nenhum sinal com SL e TP no período", ultima_analise: new Date(agora - 2 * 6e4).toISOString(), proxima_analise: new Date(agora + 3 * 6e4).toISOString() },
@@ -1543,7 +1555,7 @@ const LOOP_LIVES = {
     // grupos pela mesma situação do Ao vivo agora (situacaoDe), igual no Forex e na Bovespa
     { t: "Analisando agora", d: "print sendo lido ou sinal sendo conferido", f: (i) => SITUACAO_LIVE[i.estado] && situacaoDe(i).ordem <= 1 },
     { t: "Aguardando a vez", d: "aba aberta esperando a vez, ou no ar sem aba", f: (i) => SITUACAO_LIVE[i.estado] && [2, 3, 4].includes(situacaoDe(i).ordem) },
-    { t: "Já analisados", d: "leitura feita; aguardam a próxima volta", f: (i) => i.estado === "lido" },
+    { t: "Já analisados", d: "leitura feita; aguardam a próxima volta", f: (i) => i.estado === "CICLO_CONCLUIDO" },
   ],
 };
 const GRUPOS_FONTE = {
@@ -1608,11 +1620,11 @@ function htmlStatusFonte(f, itens) {
 
 function htmlItemMonitor(i) {
   const sl = SITUACAO_LIVE[i.estado] ? situacaoDe(i) : null;  // lives: a mesma situação (cor e texto) do Ao vivo agora
-  const cls = sl ? sl.cls : i.ativo || i.estado === "lido" ? "good" : i.analisando || i.estado === "fila" ? "warning" : "muted";
+  const cls = sl ? sl.cls : i.ativo ? "good" : i.analisando ? "warning" : "muted";
   const auto = i.fonte === "agentes" ? RE_AUTO.exec(i.detalhe ?? "") : null;
   const detalhe = auto ? i.detalhe.slice(auto[0].length) : i.detalhe;
   const extras = [
-    i.analisando && !SITUACAO_LIVE[i.estado] && i.estado !== "analisando" ? `<span class="badge warning">analisando</span>` : "",
+    i.analisando && !SITUACAO_LIVE[i.estado] ? `<span class="badge warning">analisando</span>` : "",
     i.espectadores != null ? `<span>${Number(i.espectadores).toLocaleString("pt-BR")} espectadores</span>` : "",
     i.ativo && i.desde ? `<span>há ${duracao(i.desde)}</span>` : "",
     i.chamadas_hoje ? `<span>${i.chamadas_hoje} chamada(s) hoje</span>` : "",
@@ -1961,12 +1973,12 @@ const NO_AR = new Set(Object.keys(SITUACAO_LIVE));
 // Estado do SINAL do canal (07/12/2026, pedido do Diogo; `ciclo_sinal.py` publica em controle.ciclo:<fonte>): separado
 // do estado da live. Um canal no ar está "sem sinal aberto" ou com um sinal num destes passos.
 const ESTADO_SINAL = {
-  aberto: { cls: "good", t: "sinal aberto", dica: "O sinal nasceu e foi confirmado; a ordem segue o fluxo normal da ponte." },
-  canal_posicionado: { cls: "good", t: "canal posicionado", dica: "A live mostrou o canal dentro da operação." },
-  zerando: { cls: "warning", t: "confirmando zeragem", dica: "1.ª leitura com o ativo zerado; falta a 2.ª (30 s ou mais, em 10 min)." },
-  sumindo: { cls: "warning", t: "confirmando sumiço", dica: "A operação sumiu da tela uma vez; falta a 2.ª leitura sem ela (30 s ou mais, em 10 min)." },
-  encerrando: { cls: "warning", t: "confirmando saída", dica: "1.ª prova de saída manual do canal; falta a 2.ª (45 s ou mais, em 20 min) e a confirmação do Opus." },
-  vetado: { cls: "info", t: "encerramento vetado", dica: "O Opus não confirmou a saída; o sinal segue aberto e nova tentativa só depois de 30 min." },
+  SINAL_ABERTO: { cls: "good", t: "sinal aberto", dica: "O sinal nasceu e foi confirmado; a ordem segue o fluxo normal da ponte." },
+  CANAL_POSICIONADO: { cls: "good", t: "canal posicionado", dica: "A live mostrou o canal dentro da operação." },
+  CONFIRMANDO_ZERAGEM: { cls: "warning", t: "confirmando zeragem", dica: "1.ª leitura com o ativo zerado; falta a 2.ª (30 s ou mais, em 10 min)." },
+  CONFIRMANDO_SUMICO: { cls: "warning", t: "confirmando sumiço", dica: "A operação sumiu da tela uma vez; falta a 2.ª leitura sem ela (30 s ou mais, em 10 min)." },
+  CONFIRMANDO_SAIDA: { cls: "warning", t: "confirmando saída", dica: "1.ª prova de saída manual do canal; falta a 2.ª (45 s ou mais, em 20 min) e a confirmação do Opus." },
+  ENCERRAMENTO_VETADO: { cls: "info", t: "encerramento vetado", dica: "O Opus não confirmou a saída; o sinal segue aberto e nova tentativa só depois de 30 min." },
 };
 function sinaisDoCanal(e, f, i) {
   const chave = `ciclo:${f}${ctxLente === "bovespa" ? "@bovespa" : ""}`, canais = e.cicloSinais?.[chave]?.canais;
@@ -1977,17 +1989,16 @@ function htmlSinalDoCanal(e, f, i) {
   const sinais = sinaisDoCanal(e, f, i);
   if (sinais == null) return "";
   if (!sinais.length) return `<span class="badge muted" title="Nenhum sinal aberto deste canal agora.">sem sinal aberto</span>`;
-  return sinais.map((s) => { const st = ESTADO_SINAL[s.estado] ?? ESTADO_SINAL.aberto;
+  return sinais.map((s) => { const st = ESTADO_SINAL[ESTADO_SINAL_ANTIGO[s.estado] ?? s.estado] ?? ESTADO_SINAL.SINAL_ABERTO;
     return `<span class="badge ${st.cls}" title="${esc(`Sinal ${s.id}: ${st.dica}`)}">${esc(st.t)} · ${esc(String(s.ativo ?? ""))} ${s.direcao === "compra" ? "compra" : s.direcao === "venda" ? "venda" : ""}</span>`; }).join("");
 }
 function situacaoDe(i) {
   let k = i.estado;
-  if ((i.analisando && ["fila", "lido", "ao_vivo", "gravando"].includes(k)) || k === "analisando") k = "lendo";
-  else if (k === "gravando" && i.proxima_analise && new Date(i.proxima_analise) - Date.now() > 5000) k = "espera";
-  else if (k === "fila") k = "sem_aba";
+  if (i.analisando && ["FILA_ABERTURA", "CICLO_CONCLUIDO", "DETECTADA", "CAPTURANDO"].includes(k)) k = "ANALISANDO_IA";
+  else if (k === "CAPTURANDO" && i.proxima_analise && new Date(i.proxima_analise) - Date.now() > 5000) k = "PRONTA_PREFILTRO";
   // 25/11/2026 (pedido do Diogo): "lido" sem leitura recente não é "já lido nesta volta": a live está no ar sem aba
   // (no Forex, com a Prioridade Bovespa, ficavam 21 cinza com a última leitura de 25 h atrás)
-  else if (k === "lido" && (!i.ultima_analise || Date.now() - new Date(i.ultima_analise) > 30 * 60e3)) k = "sem_aba";
+  else if (k === "CICLO_CONCLUIDO" && (!i.ultima_analise || Date.now() - new Date(i.ultima_analise) > 30 * 60e3)) k = "FILA_ABERTURA";
   return SITUACAO_LIVE[k] ?? { cls: "muted", t: ROTULO_ESTADO[i.estado] ?? i.estado, ordem: 9 };
 }
 function categoriaDoItem(f, e, i) {
@@ -2025,8 +2036,8 @@ function htmlAoVivo(e) {
     const vivos = itens.filter((i) => NO_AR.has(i.estado) || i.analisando).map((i) => ({ i, s: situacaoDe(i) }))
       .sort((a, b) => a.s.ordem - b.s.ordem || (a.s.ordem === 2 ? String(a.i.proxima_analise ?? "~").localeCompare(String(b.i.proxima_analise ?? "~")) : 0)
         || (b.i.espectadores ?? -1) - (a.i.espectadores ?? -1));
-    const login = itens.filter((i) => i.estado === "login_necessario").length;
-    const desc = itens.filter((i) => i.estado === "desconhecido").length;
+    const login = itens.filter((i) => i.estado === "LOGIN_NECESSARIO").length;
+    const desc = itens.filter((i) => i.estado === "DESCONHECIDO").length;
     const linhas = vivos.map(({ i, s }) => {
       const cat = f === "youtube" ? categoriaDoItem(f, e, i) : null;
       const vez = s.ordem === 2 && i.proxima_analise
