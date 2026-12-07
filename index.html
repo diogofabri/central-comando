@@ -245,6 +245,9 @@ label { font-size: 14px; color: var(--ink-2); display: block; margin-bottom: 4px
 .badge.warning { border-color: transparent; background: var(--warning-soft); color: var(--warning); }
 .badge.critical { border-color: transparent; background: var(--critical-soft); color: var(--critical); }
 .badge.muted { color: var(--ink-2); }
+/* selo de canal calibrado (07/12/2026, pedido do Diogo): roxo com o check dourado; cor fixa nos dois temas (branco 9:1 e dourado 6:1 sobre o roxo) */
+.badge.calibrado { border-color: transparent; background: #5b2a86; color: #fff; font-weight: 600; }
+.badge.calibrado .ico { color: #f5c542; width: 13px; height: 13px; stroke-width: 3; }
 .badge.auto, .badge.info { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
 .badge .ponto { width: 6px; height: 6px; }
 .badge.info .ponto.vivo { background: var(--accent); }
@@ -1143,6 +1146,6 @@ a.nome-fonte:hover { text-decoration: underline; text-underline-offset: 3px; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=3"></script>
 <script src="ambiente.js?v=3"></script>
-<script src="app.js?v=175"></script>
+<script src="app.js?v=176"></script>
 </body>
 </html>

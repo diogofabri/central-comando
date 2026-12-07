@@ -2000,7 +2000,7 @@ function htmlCalibragem(e, f, i) {
   if (!c || (!c.amostras && c.situacao !== "calibrado")) return "";
   const pct = Math.round((c.acerto ?? 0) * 100), det = `${c.amostras} amostras: com operação achou ${c.com_operacao?.achou ?? 0} e perdeu ${c.com_operacao?.perdeu ?? 0}; sem operação acertou ${c.sem_operacao?.certo ?? 0} e errou ${c.sem_operacao?.achou ?? 0}.`;
   return c.situacao === "calibrado"
-    ? `<span class="badge good" title="${esc(`Detector de etiqueta calibrado neste canal${c.por === "diogo" ? " (conferido com os exemplos do Diogo)" : ""}. ${c.amostras ? det : "Sem amostras do stream ainda."}`)}">${ico("check")} canal calibrado</span>`
+    ? `<span class="badge calibrado" title="${esc(`Detector de etiqueta calibrado neste canal${c.por === "diogo" ? " (conferido com os exemplos do Diogo)" : ""}. ${c.amostras ? det : "Sem amostras do stream ainda."}`)}">${ico("check")} canal calibrado</span>`
     : `<span class="badge muted" title="${esc(`Detector de etiqueta em calibragem: precisa de 100% com amostras dos dois lados. ${det}`)}">em calibragem · ${pct}%</span>`;
 }
 function htmlSinalDoCanal(e, f, i) {
