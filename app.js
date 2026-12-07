@@ -2383,7 +2383,7 @@ function htmlTetos(e) {
 }
 
 // troca automática (20/11/2026, pedido do Diogo; monitor_lives/prioridade_auto.py, pelo seguidor do VPS)
-const PRIORIDADE_AUTO = "Troca sozinho nos dias de pregão da B3: Prioridade Bovespa às 08:45 de Brasília (15 min antes da abertura) e Prioridade Forex às 18:30 (fecho). Uma troca feita aqui vale até o próximo horário.";
+const PRIORIDADE_AUTO = "Troca sozinho nos dias de pregão da B3: Prioridade Bovespa às 08:45 de Brasília (15 min antes da abertura) e Apenas Forex às 18:30 (fecho). Uma troca feita aqui vale até o próximo horário.";
 
 // Desfazer (22/11/2026): a prioridade troca com um clique, sem confirmação; por 8 s fica um "Desfazer" ao lado.
 let desfazerPrioridade = null;
@@ -3919,7 +3919,7 @@ function vistaComandos(foco) {
     </dl></section>`;
   const blocoLeitura = `<section class="painel" aria-labelledby="h-cmd-leitura"><h2 id="h-cmd-leitura">${ico("target")} Leitura</h2>
     <dl class="cmd-lista">
-      ${cmd("Prioridade e teto das lives", "Reparte 15 por fonte entre Forex e Bovespa: a chave põe os valores e você pode trocar cada um e confirmar no OK. Troca sozinha nos dias de pregão: Prioridade Bovespa às 08:45 e Prioridade Forex às 18:30 de Brasília.", htmlPrioridade(e))}
+      ${cmd("Prioridade e teto das lives", "Reparte 15 por fonte entre Forex e Bovespa: a chave põe os valores e você pode trocar cada um e confirmar no OK. Troca sozinha nos dias de pregão: Prioridade Bovespa às 08:45 e Apenas Forex às 18:30 de Brasília.", htmlPrioridade(e))}
       ${cmd("Captura do YouTube", "Como o monitor pega a imagem das lives deste mercado. Vale para as próximas lives abertas.", htmlCaptura(e))}
       ${cmd("Filtro de leitura", "Economia de leituras do Claude no YouTube deste mercado: relê mais devagar o canal que repete o mesmo resultado.", htmlRoi(e))}
       ${fx ? cmd("Canais do YouTube", "Quais categorias da lista abrem live: todas, só os robôs ou só os traders ao vivo.", htmlLeituraYoutube(e)) : ""}
