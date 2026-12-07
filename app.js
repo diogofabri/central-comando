@@ -390,6 +390,10 @@ function fonteSupabase(cfg) {
                tetos: ctl["tetos:lives"] && typeof ctl["tetos:lives"] === "object" ? ctl["tetos:lives"] : null,
                // categoria de canal que o YouTube do Forex lê (22/11/2026): controle.leitura:youtube = todos | robo | trader
                leituraYoutube: ["robo", "trader"].includes(ctl["leitura:youtube"]) ? ctl["leitura:youtube"] : "todos",
+               // captura do YouTube (Chrome | stream) e filtro de leitura (medir | aplicar | desligado), por mercado (07/12/2026)
+               capturaYoutube: { forex: ctl["captura:youtube"]?.modo === "stream" ? "stream" : "chrome", bovespa: ctl["captura:youtube@bovespa"]?.modo === "stream" ? "stream" : "chrome" },
+               capturaEstado: { forex: ctl["captura:youtube:estado"] ?? null, bovespa: ctl["captura:youtube@bovespa:estado"] ?? null },
+               roiYoutube: { forex: ctl["roi:youtube"] ?? null, bovespa: ctl["roi:youtube@bovespa"] ?? null },
                // segmento do Forex (30/11/2026): controle.segmento:forex = default | nasdaq | todos (lives e ordens)
                segmentoForex: ["default", "nasdaq"].includes(ctl["segmento:forex"]) ? ctl["segmento:forex"] : "todos",
                modeloLeitura: ["hy4", "nemotron"].includes(ctl["modelo_leitura"]) ? ctl["modelo_leitura"] : "sonnet",
@@ -457,6 +461,8 @@ function fonteSupabase(cfg) {
       { chave: "tetos:lives", valor: { modo: null, valores: {}, em: new Date().toISOString() } }]).then(ok),
     comandarTetos: (registro) => sb.from("controle").upsert({ chave: "tetos:lives", valor: registro }).then(ok),
     comandarLeituraYoutube: (modo) => sb.from("controle").upsert({ chave: "leitura:youtube", valor: modo }).then(ok),
+    comandarCaptura: (fonteYt, modo) => sb.from("controle").upsert({ chave: `captura:${fonteYt}`, valor: { modo, em: new Date().toISOString() } }).then(ok),
+    comandarRoi: (fonteYt, valor) => sb.from("controle").upsert({ chave: `roi:${fonteYt}`, valor }).then(ok),
     comandarSegmentoForex: (modo) => sb.from("controle").upsert({ chave: "segmento:forex", valor: modo }).then(ok),
     comandarModeloLeitura: (modo) => sb.from("controle").upsert({ chave: "modelo_leitura", valor: modo }).then(ok),
     // Saúde dos modelos (27/11/2026): pedido manual de teste; o seguidor lê `modelos:teste` a cada minuto e publica
@@ -697,6 +703,8 @@ function fonteDemo() {
     async comandarPrioridade(modo) { s.prioridade = modo; s.tetos = null; },
     async comandarTetos(registro) { s.tetos = registro; },
     async comandarLeituraYoutube(modo) { s.leituraYoutube = modo; },
+    async comandarCaptura(fonteYt, modo) { (s.capturaYoutube ??= {})[fonteYt === "youtube" ? "forex" : "bovespa"] = modo; },
+    async comandarRoi(fonteYt, valor) { (s.roiYoutube ??= {})[fonteYt === "youtube" ? "forex" : "bovespa"] = valor; },
     async comandarSegmentoForex(modo) { s.segmentoForex = modo; },
     async comandarModeloLeitura(modo) { s.modeloLeitura = modo; },
     async comandarModoCustos(modo) { s.modoCustos = modo; },
@@ -2340,6 +2348,26 @@ function htmlLeituraYoutube(e) {
     `<button type="button" data-acao="leitura-youtube" data-modo="${k}" aria-pressed="${k === atual}" title="${esc(`${dica} Vale em segundos para as próximas lives; as já abertas saem ao fim da passagem.`)}">${rot}</button>`).join("")}</span>`;
 }
 
+// Captura do YouTube e filtro de leitura (07/12/2026, pedido do Diogo): por mercado. A captura vale para as próximas
+// lives (as abertas seguem como estão até fechar); o filtro vale em até 1 min.
+const CAPTURAS = [["chrome", "Chrome", "Abre cada live numa aba do Chrome do monitor (mais CPU; sujeito a anúncio e a aba recusada)."],
+  ["stream", "Stream", "Lê o vídeo direto pelo yt-dlp e ffmpeg, sem Chrome. Se o yt-dlp falhar num canal, só ele volta ao Chrome por 60 min."]];
+const ROIS = [["desligado", "Desligado", "Toda vez da aba vira leitura."],
+  ["medir", "Medir", "Não pula nada: só escreve no log o que pularia."],
+  ["aplicar", "Aplicar", "Canal que devolve o mesmo resultado várias vezes seguidas é relido mais devagar (até 90 s com operação na tela, 180 s sem). Mudança grande na tela lê na hora."]];
+const fonteYtDoCtx = () => (ctxLente === "bovespa" ? "youtube@bovespa" : "youtube");
+function htmlCaptura(e) {
+  const atual = e.capturaYoutube?.[ctxLente] ?? "chrome", fb = Object.keys(e.capturaEstado?.[ctxLente]?.fallback ?? {}).length;
+  return `<span class="segmentado" role="group" aria-label="Captura do YouTube"><span class="seg-rot">Captura</span>${CAPTURAS.map(([k, rot, dica]) =>
+    `<button type="button" data-acao="captura" data-modo="${k}" aria-pressed="${k === atual}" title="${esc(dica)}">${rot}</button>`).join("")}</span>${
+    atual === "stream" && fb ? ` <span class="meta">${fb} ${fb === 1 ? "canal" : "canais"} no Chrome de reserva</span>` : ""}`;
+}
+function htmlRoi(e) {
+  const atual = ["aplicar", "desligado"].includes(e.roiYoutube?.[ctxLente]?.modo) ? e.roiYoutube[ctxLente].modo : "medir";
+  return `<span class="segmentado" role="group" aria-label="Filtro de leitura"><span class="seg-rot">Filtro</span>${ROIS.map(([k, rot, dica]) =>
+    `<button type="button" data-acao="roi" data-modo="${k}" aria-pressed="${k === atual}" title="${esc(dica)}">${rot}</button>`).join("")}</span>`;
+}
+
 // Segmento do Forex (30/11/2026, pedido do Diogo): Default | NASDAQ | All. Vale para as lives que o YouTube e o TikTok
 // do Forex abrem (canal marcado "futuros" na lista ou live com título de NQ/ES/DAX/futures = Futuros e Minis ES/NQ) e
 // para as ordens da ponte do Forex (pelo ativo do sinal: NQ/MNQ). O placar teórico continua medindo todos os sinais.
@@ -3829,6 +3857,8 @@ function vistaComandos(foco) {
   const blocoLeitura = `<section class="painel" aria-labelledby="h-cmd-leitura"><h2 id="h-cmd-leitura">${ico("target")} Leitura</h2>
     <dl class="cmd-lista">
       ${cmd("Prioridade e teto das lives", "Reparte 15 por fonte entre Forex e Bovespa: a chave põe os valores e você pode trocar cada um e confirmar no OK. Troca sozinha nos dias de pregão: Prioridade Bovespa às 08:45 e Prioridade Forex às 18:30 de Brasília.", htmlPrioridade(e))}
+      ${cmd("Captura do YouTube", "Como o monitor pega a imagem das lives deste mercado. Vale para as próximas lives abertas.", htmlCaptura(e))}
+      ${cmd("Filtro de leitura", "Economia de leituras do Claude no YouTube deste mercado: relê mais devagar o canal que repete o mesmo resultado.", htmlRoi(e))}
       ${fx ? cmd("Canais do YouTube", "Quais categorias da lista abrem live: todas, só os robôs ou só os traders ao vivo.", htmlLeituraYoutube(e)) : ""}
       ${fx ? cmd("Segmento do Forex", "Default = commodities, cripto, forex, US30 e US100; NASDAQ = Futuros e Minis ES/NQ (NQ, ES, DAX, Dow); All = tudo. Vale para as lives do YouTube e do TikTok e para as ordens novas.", htmlSegmentoForex(e)) : ""}
       ${fx ? cmd("Consenso", "Ligado: só sai sinal quando vários canais concordam. Desligado: cada canal gera o seu sinal.",
@@ -4614,6 +4644,21 @@ document.addEventListener("click", (ev) => {
     if (modo !== "todos" && !confirm(`O Forex passa a operar só ${modo === "nasdaq" ? "Futuros e Minis ES/NQ (NASDAQ)" : "o Default (commodities, cripto, forex, US30 e US100)"}? As outras lives do YouTube e do TikTok param de abrir e os outros sinais não viram ordem (seguem no placar teórico). O que já está aberto continua.`)) return;
     b.disabled = true; b.classList.add("ocupado");
     return agir(() => fonte.comandarSegmentoForex(modo), { texto: `Forex opera: ${ROTULO_SEGMENTO[modo]}`, fonte: "youtube" });
+  }
+  if (acao === "captura" || acao === "roi") {
+    const modo = b.dataset.modo, fYt = fonteYtDoCtx(), mercado = CONTEXTOS[ctxLente]?.nome ?? ctxLente;
+    if (!["forex", "bovespa"].includes(ctxLente)) return;
+    if (acao === "captura") {
+      if (modo === (estado.capturaYoutube?.[ctxLente] ?? "chrome")) return;
+      if (!confirm(`Captura do YouTube (${mercado}) pelo ${modo === "stream" ? "stream (sem Chrome)" : "Chrome"}? Vale para as próximas lives; as abertas seguem como estão até fechar.`)) return;
+      b.disabled = true; b.classList.add("ocupado");
+      return agir(() => fonte.comandarCaptura(fYt, modo), { texto: `Captura do YouTube pelo ${modo === "stream" ? "stream" : "Chrome"}`, fonte: "youtube" });
+    }
+    const antes = estado.roiYoutube?.[ctxLente] ?? {};
+    if (modo === (["aplicar", "desligado"].includes(antes.modo) ? antes.modo : "medir")) return;
+    if (modo === "aplicar" && !confirm(`Aplicar o filtro de leitura no YouTube (${mercado})? Canal que repete o mesmo resultado passa a ser relido a cada 60 a 180 s.`)) return;
+    b.disabled = true; b.classList.add("ocupado");
+    return agir(() => fonte.comandarRoi(fYt, { ...antes, modo }), { texto: `Filtro de leitura do YouTube: ${modo}`, fonte: "youtube" });
   }
   if (acao === "leitura-youtube") {
     const modo = b.dataset.modo;
