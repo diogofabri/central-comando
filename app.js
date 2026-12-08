@@ -903,7 +903,8 @@ function rotaAtual() {
   if (h.startsWith("#/saude")) return { tipo: "saude", ctx: "forex", aba: new URLSearchParams(h.split("?")[1] ?? "").get("aba") ?? "" };  // saúde das integrações e etapas
   if (h.startsWith("#/historico")) {
     const q = new URLSearchParams(h.split("?")[1] ?? ""), m = q.get("m");
-    return doMonitor({ tipo: "historico", modo: MODOS_VALIDOS.has(m) ? m : "padrao", conta: q.get("c") === "real" ? "real" : "demo" });
+    // 08/12/2026: o Histórico virou a aba Operações do Resultado; o endereço antigo continua abrindo no lugar certo
+    return doMonitor({ tipo: "analise", fonte: "consolidado", id: undefined, modo: MODOS_VALIDOS.has(m) ? m : "padrao", conta: q.get("c") === "real" ? "real" : "demo", aba: "ops" });
   }
   if (h.startsWith("#/estrategias")) return doMonitor({ tipo: "estrategias" });  // estrategias.js (29/11/2026)
   if (h.startsWith("#/auditoria")) return doMonitor({ tipo: "auditoria" });  // auditor das lives (auditoria.js, 24/11/2026)
@@ -912,7 +913,7 @@ function rotaAtual() {
   if (an) {
     const q = new URLSearchParams(h.split("?")[1] ?? ""), m = q.get("m");
     return doMonitor({ tipo: "analise", fonte: an[1], id: an[2] ? decodeURIComponent(an[2]) : undefined, modo: MODOS_VALIDOS.has(m) ? m : "padrao",
-      conta: q.get("c") === "real" || m === "real" ? "real" : "demo" });
+      conta: q.get("c") === "real" || m === "real" ? "real" : "demo", aba: q.get("a") === "ops" ? "ops" : "" });
   }
   return { tipo: "geral", ctx: "forex" };
 }
@@ -1132,7 +1133,6 @@ function htmlSubmenuMonitor(rota, e) {
     // das fontes, ao vivo, placar) ganhou um item próprio
     : `<li><a href="${hrefCtx(ctxM)}" ${rota.tipo === "monitor" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Agora</a></li>`
     + `<li><a href="${hrefCtx(ctxM, CONSOLIDADO)}" ${rota.tipo === "analise" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Resultado</a></li>`
-    + `<li><a href="${hrefCtx(ctxM, "historico")}" ${rota.tipo === "historico" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Histórico</a></li>`
     + (CONTEXTOS[ctxM].termometro ? `<li><a href="${hrefCtx(ctxM, "termometro")}" ${rota.tipo === "termometro" ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Termômetro</a></li>` : "")
     + (typeof vistaAuditoria === "function" ? `<li><a href="${hrefCtx(ctxM, "auditoria")}" ${rota.tipo === "auditoria" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Auditoria</a></li>` : "")
     + (typeof vistaEstrategias === "function" ? `<li><a href="${hrefCtx(ctxM, "estrategias")}" ${rota.tipo === "estrategias" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Estratégias${(estadoBruto?.estrategias ?? []).some((x) => x.contexto === ctxM && x.situacao === "proposta") ? ` <span class="est-conta">${(estadoBruto.estrategias).filter((x) => x.contexto === ctxM && x.situacao === "proposta").length}</span>` : ""}</a></li>` : "")
@@ -2816,7 +2816,7 @@ function vistaMonitor() {
     ${htmlDestaquesCanais(e)}
     ${htmlMonitor(e)}
     ${htmlTermometroCompacto(e)}
-    <p class="meta nota">O resultado de cada fonte, o placar (alvo × stop) e o atraso das leituras estão em <a href="${hrefCtx(ctxLente, CONSOLIDADO)}">Resultado</a>; as operações uma a uma, em <a href="${hrefCtx(ctxLente, "historico")}">Histórico</a>.</p>
+    <p class="meta nota">O resultado de cada fonte, o placar (alvo × stop) e o atraso das leituras estão em <a href="${hrefCtx(ctxLente, CONSOLIDADO)}">Resultado</a>; as operações uma a uma, na aba <a href="${hrefHistorico()}">Operações</a> do Resultado.</p>
     ${NOTA_USO}
   </main>`;
 }
@@ -3272,7 +3272,8 @@ const linkDaUnidade = (a) => { const u = urlDaUnidade(a); const o = a.tipo === "
 // indicadores, curva e pontos fracos), depois a Comparação, que é também o seletor de canal (a tira de abas saiu), e por
 // fim o histórico e os recortes. A faixa de totais é o seletor de modalidade (a pílula "Mostrar" e a tabela "por
 // modalidade" saíram: repetiam os mesmos números).
-const hrefHistorico = (modo = "padrao", conta = "demo") => `${hrefCtx(ctxLente, "historico")}${modo && modo !== "padrao" ? `?m=${modo}${corretoraDoModo(modo) && conta === "real" ? "&c=real" : ""}` : ""}`;
+// 08/12/2026: as operações uma a uma são a aba Operações do Resultado (antes, a página Histórico)
+const hrefHistorico = (modo = "padrao", conta = "demo") => `${hrefCtx(ctxLente, CONSOLIDADO)}?${modo && modo !== "padrao" ? `m=${modo}${corretoraDoModo(modo) && conta === "real" ? "&c=real" : ""}&` : ""}a=ops`;
 // `paraHistorico`: no Resultado do mercado as operações uma a uma ficam na página Histórico (22/11/2026: o mesmo
 // histórico aparecia aqui e ocuparia as duas páginas); nas páginas de fonte e de canal o histórico continua no lugar
 // Resultado do mercado: as fontes comparadas por dinheiro (Comparação) ou por alvo × stop (o placar), no mesmo lugar
@@ -3307,26 +3308,111 @@ const htmlPeriodo = () => `<span class="segmentado" role="group" aria-label="Per
 // controle.categorias:<fonte>; o TikTok ainda não tem lista e todos os canais dele contam como live traders). Agentes,
 // Sites e Telegram mostram só aquela fonte. O estado da conta (abertas, resultado do dia) continua da conta toda.
 let categoriaFiltro = "", categoriaAplicada = "";  // aplicada = a deste redesenho (só Consolidado e Histórico)
-const CATEGORIAS_FILTRO = [["", "Todos"], ["trader", "Live traders"], ["robo", "Robôs"], ["agentes", "Agentes"],
-  ["sites", "Sites"], ["telegram", "Telegram"]];
+// 08/12/2026: Agentes, Sites e Telegram saíram daqui: a fonte se escolhe no seletor Fonte da página (htmlFonteFiltro)
+const CATEGORIAS_FILTRO = [["", "Todos"], ["trader", "Live traders"], ["robo", "Robôs"]];
 const FILTRO_POR_FONTE = new Set(["agentes", "sites", "telegram"]);
 const FONTES_DE_LIVE = new Set(["youtube", "tiktok"]);
 const naCategoria = (e, fonte, nome, cat) => !cat || (FILTRO_POR_FONTE.has(cat) ? fonte === cat
   : FONTES_DE_LIVE.has(fonte) && categoriaDoCanal(fonte, e, nome) === cat);
 const rotuloFiltroCanais = (k) => (CATEGORIAS_FILTRO.find(([c]) => c === k) ?? [, k])[1];
-const htmlCategoriaFiltro = () => `<span class="segmentado" role="group" aria-label="Canais" title="Live traders e Robôs: categorias das lives do YouTube (pela lista) e do TikTok (todos live traders). Agentes, Sites e Telegram: só aquela fonte"><span class="seg-rot">Canais</span>${CATEGORIAS_FILTRO
-  .filter(([k]) => !FILTRO_POR_FONTE.has(k) || fontesDoCtx().includes(k) || k === categoriaFiltro).map(([k, rot]) =>
+const htmlCategoriaFiltro = () => `<span class="segmentado" role="group" aria-label="Tipo de canal" title="Live traders e Robôs: categorias das lives do YouTube (pela lista) e do TikTok (todos live traders)"><span class="seg-rot">Tipo</span>${CATEGORIAS_FILTRO.map(([k, rot]) =>
   `<button type="button" data-acao="categoria-filtro" data-categoria="${k}" aria-pressed="${k === categoriaFiltro}">${rot}</button>`).join("")}</span>`;
-function htmlAgenteDetalhe(a, paraHistorico = null) {
-  return `<section class="painel agente detalhe" aria-label="Histórico e recortes de ${esc(a.id)}">
-    ${paraHistorico ? `<p class="meta"><a class="btn pequeno" href="${paraHistorico}">${ico("clock")} Ver as ${a.historico?.length ?? 0} operações no Histórico</a><span>com filtro por situação, lado e ativo</span></p>` : htmlHistorico(a)}
+// Fonte (08/12/2026): Todas = o Resultado do mercado; cada fonte = a página dela, no mesmo molde, com a mesma base e aba
+function htmlFonteFiltro(f) {
+  const r = rotaAtual(), q = [];
+  if (r.modo && r.modo !== "padrao") { q.push(`m=${r.modo}`); if (corretoraDoModo(r.modo) && r.conta === "real") q.push("c=real"); }
+  if (r.aba === "ops") q.push("a=ops");
+  const qs = q.length ? `?${q.join("&")}` : "";
+  return `<nav class="segmentado" aria-label="Fonte"><span class="seg-rot">Fonte</span>${[[CONSOLIDADO, "Todas"], ...fontesDoCtx().map((x) => [x, FONTES[x]])]
+    .map(([k, rot]) => `<a href="${hrefCtx(ctxLente, k)}${qs}" ${k === f ? 'aria-current="page"' : ""}>${esc(rot)}</a>`).join("")}</nav>`;
+}
+function htmlAgenteDetalhe(a) {
+  return `<section class="painel agente detalhe" aria-label="Recortes de ${esc(a.id)}">
     <h3>Onde atua</h3>
     ${htmlAtuacao(a)}
     ${htmlRecortes(a)}
     ${htmlCiclos(a)}
   </section>`;
 }
-function htmlAgente(a) {
+// ---------- evolução por item (08/12/2026, pedido do Diogo) ----------
+// Uma linha de saldo acumulado por fonte (Resultado do mercado) ou por canal, agente, site ou layout (página da fonte),
+// na moeda da base escolhida. No máximo EVO_MAX linhas: acima disso o gráfico vira um emaranhado. Sem escolha feita,
+// entram todos (até EVO_MAX) ou os 3 de maior e os 3 de menor saldo. Cada linha tem cor e traço próprios e o nome
+// escrito na ponta; a legenda destaca uma linha ao clique. Só mexe na tela: nada é gravado.
+const EVO_MAX = 8;
+let evoModo = "total", evoFoco = "", evoBusca = "";
+const evoSel = new Map();  // chave da página → Set com os ids escolhidos à mão
+const evoChave = (f, modo, conta) => `${ctxLente}|${f}|${modo}|${conta}`;
+const evoComCurva = (unidades) => unidades.filter((a) => (a.curva?.length ?? 0) >= 1);
+function evoPadrao(unidades) {
+  const lista = evoComCurva(unidades);
+  if (lista.length <= EVO_MAX) return new Set(lista.map((a) => a.id));
+  const ord = [...lista].sort((p, q) => q.metricas.lucro_usd - p.metricas.lucro_usd);
+  return new Set([...ord.slice(0, 3), ...ord.slice(-3)].map((a) => a.id));
+}
+const evoIds = (chave, unidades) => evoSel.get(chave) ?? evoPadrao(unidades);
+// os 3 de maior lucro do período (só quem está no positivo): estrela dourada com a posição
+function topLucro(unidades) {
+  const ord = unidades.filter((a) => a.metricas?.ops > 0 && a.metricas.lucro_usd > 0).sort((p, q) => q.metricas.lucro_usd - p.metricas.lucro_usd);
+  return new Map(ord.slice(0, 3).map((a, i) => [a.id, i + 1]));
+}
+const seloTop = (n) => (n ? `<span class="top-lucro" role="img" aria-label="${n}.º maior lucro do período" title="${n}.º maior lucro do período"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.2 7-6.2-3.3-6.2 3.3 1.2-7L1.9 9.2l7-1z"/></svg><b aria-hidden="true">${n}</b></span>` : "");
+const nomeCurto = (t, n = 20) => { const s = String(t ?? "").replace(/^[▶️📱🌐\s]+/u, ""); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
+function svgEvolucaoItens(itens, din, top) {
+  const series = itens.map((a, i) => {
+    const pts = a.curva.map(([t, v]) => [new Date(t).getTime(), v]);
+    if (pts.length && pts[0][1] !== 0) pts.unshift([pts[0][0] - 60e3, 0]);
+    return { id: a.id, cls: `serie-i${i}`, pts, ops: a.metricas.ops };
+  }).filter((s) => s.pts.length > 1);
+  if (!series.length) return `<p class="vazio">Nenhum item escolhido tem operação resolvida neste período. Marque outros em "Itens no gráfico".</p>`;
+  const foco = series.some((s) => s.id === evoFoco) ? evoFoco : "";
+  const estreito = innerWidth < 560, W = estreito ? 360 : Math.max(640, Math.min(1200, innerWidth - 100)), H = estreito ? 220 : 300, L = 52, R = estreito ? 10 : 200, T = 14, B = 26, w = W - L - R, h = H - T - B;
+  const todos = series.flatMap((s) => s.pts), t0 = Math.min(...todos.map((q) => q[0])), t1 = Math.max(...todos.map((q) => q[0])) || t0 + 1;
+  let yMin = Math.min(0, ...todos.map((q) => q[1])), yMax = Math.max(0, ...todos.map((q) => q[1]));
+  const folga = (yMax - yMin || 1) * 0.1; yMin -= yMin < 0 ? folga : 0; yMax += folga;
+  const x = (tp) => L + (w * (tp - t0)) / Math.max(1, t1 - t0), y = (v) => T + h - (h * (v - yMin)) / (yMax - yMin);
+  const ticks = ticksRedondos(yMin, yMax, estreito ? 3 : 5).filter((v) => v >= yMin && v <= yMax);
+  const DIA = 864e5, passoDia = Math.max(1, Math.ceil((t1 - t0) / DIA / (estreito ? 4 : 7))), dias = [];
+  if ((t1 - t0) / DIA >= 2) for (let d = new Date(new Date(t0).setHours(24, 0, 0, 0)); d.getTime() < t1; d.setDate(d.getDate() + passoDia)) dias.push(d.getTime());
+  const fim = (s) => s.pts[s.pts.length - 1];
+  // rótulos das pontas: de cima para baixo, afastados 14 px; se passarem do fundo, o bloco inteiro sobe
+  const pontas = series.map((s) => ({ s, yv: y(fim(s)[1]) })).sort((p, q) => p.yv - q.yv);
+  pontas.forEach((pt, k) => { if (k && pt.yv - pontas[k - 1].yv < 14) pt.yv = pontas[k - 1].yv + 14; });
+  const sobra = pontas.length ? pontas[pontas.length - 1].yv - (T + h) : 0;
+  if (sobra > 0) pontas.forEach((pt) => { pt.yv -= sobra; });
+  const apagada = (s) => (foco && s.id !== foco ? " apagada" : "");
+  const desc = series.map((s) => `${nomeCurto(s.id, 40)}: ${din(fim(s)[1])} em ${s.ops} operações`).join("; ");
+  return `<div class="grafico comparar evolucao"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Saldo acumulado por item. ${esc(desc)}">
+      ${ticks.map((v) => `<line class="grade" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${usdCurto(v)}</text>`).join("")}
+      ${dias.map((d) => `<line class="grade dia" x1="${x(d).toFixed(1)}" x2="${x(d).toFixed(1)}" y1="${T}" y2="${T + h}"/><text x="${x(d).toFixed(1)}" y="${H - 6}" text-anchor="middle">${dataCurta(d)}</text>`).join("")}
+      <line class="eixo zero-linha" x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>
+      ${series.map((s) => `<path class="serie ${s.cls}${apagada(s)}" d="${s.pts.map(([tp, v], k) => `${k ? "L" : "M"}${x(tp).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"><title>${esc(nomeCurto(s.id, 60))}: ${esc(din(fim(s)[1]))} em ${s.ops} operações</title></path>`).join("")}
+      ${pontas.map(({ s, yv }) => `<circle class="ponta ${s.cls}${apagada(s)}" cx="${x(fim(s)[0]).toFixed(1)}" cy="${y(fim(s)[1]).toFixed(1)}" r="3.5"/>${estreito ? ""
+        : `<text class="rot-serie ${s.cls}${apagada(s)}" x="${(W - R + 10).toFixed(1)}" y="${(yv + 4).toFixed(1)}">${esc(nomeCurto(s.id, 17))} ${esc(din(fim(s)[1]))}</text>`}`).join("")}
+    </svg>
+    <div class="legenda evo-legenda" role="group" aria-label="Destacar uma linha">${series.map((s) => `<button type="button" data-acao="evo-foco" data-id="${esc(s.id)}" aria-pressed="${s.id === foco}" title="Destacar ${esc(nomeCurto(s.id, 60))} no gráfico"><svg viewBox="0 0 26 10" aria-hidden="true"><line x1="1" x2="25" y1="5" y2="5" class="serie ${s.cls}"/></svg>${seloTop(top.get(s.id))}<span>${esc(nomeCurto(s.id, 28))}</span><b class="num ${corV(fim(s)[1])}">${esc(din(fim(s)[1]))}</b></button>`).join("")}</div>
+    <p class="meta nota">Saldo acumulado de cada item, a partir de zero, na mesma escala. Clique num nome para destacar a linha. Os marcos de comando e a curva teórica ficam na visão Total.</p>
+  </div>`;
+}
+// chave Total | Por item e o seletor de itens (busca + caixas de seleção); as mesmas caixas aparecem na Comparação
+function htmlEvolucaoControles(unidades, ids, din, top) {
+  const lista = [...evoComCurva(unidades)].sort((p, q) => q.metricas.lucro_usd - p.metricas.lucro_usd), cheio = ids.size >= EVO_MAX;
+  const busca = evoBusca.trim().toLowerCase();
+  const chave = `<span class="segmentado" role="group" aria-label="O que a curva mostra"><span class="seg-rot">Curva</span>${[["total", "Total"], ["itens", "Por item"]]
+    .map(([k, rot]) => `<button type="button" data-acao="evo-modo" data-modo="${k}" aria-pressed="${k === evoModo}">${rot}</button>`).join("")}</span>`;
+  if (evoModo !== "itens") return `<div class="evo-controles">${chave}</div>`;
+  return `<div class="evo-controles">${chave}<details class="multi"><summary>${ico("chevron")}Itens no gráfico <span class="count">${ids.size} de ${lista.length}</span></summary>
+      <div class="multi-caixa">
+        <input type="search" data-acao="evo-busca" value="${esc(evoBusca)}" placeholder="Buscar pelo nome" aria-label="Buscar item pelo nome">
+        <div class="multi-acoes"><button type="button" class="btn pequeno" data-acao="evo-padrao">Melhores e piores</button><button type="button" class="btn pequeno" data-acao="evo-limpar">Limpar</button></div>
+        <p class="meta" role="status">${cheio ? `Limite de ${EVO_MAX} linhas: desmarque uma para escolher outra.` : `Até ${EVO_MAX} linhas ao mesmo tempo.`}</p>
+        <ul class="multi-lista" data-rolavel="evo-itens">${lista.map((a) => { const on = ids.has(a.id);
+          return `<li${busca && !a.id.toLowerCase().includes(busca) ? " hidden" : ""}><label><input type="checkbox" data-acao="evo-item" data-id="${esc(a.id)}"${on ? " checked" : cheio ? " disabled" : ""}><span class="multi-nome">${esc(nomeCurto(a.id, 40))}</span>${seloTop(top.get(a.id))}<span class="num ${corV(a.metricas.lucro_usd)}">${esc(din(a.metricas.lucro_usd))}</span></label></li>`; }).join("")}</ul>
+      </div></details></div>`;
+}
+
+function htmlAgente(a, evo = null) {
   const m = a.metricas, din = dinheiro(a);
   const cel = (rot, valor, sub = "") => `<div><span class="rotulo">${rot}</span><span class="valor">${valor}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
   return `<section class="painel agente" aria-labelledby="h-ag-${esc(a.id)}">
@@ -3340,8 +3426,8 @@ function htmlAgente(a) {
       ${cel("Fator de lucro", m.fator_lucro == null ? "—" : fatorTxt(m.fator_lucro), "ganhos ÷ perdas")}
       ${cel("Queda máxima", `<span class="${corV(-m.drawdown_usd)}">${din(-m.drawdown_usd)}</span>`,a.unidade === "r" ? "do pico ao fundo" : `R total ${String(m.r_total).replace(".", ",")}`)}
     </div>
-    <div class="agente-grade">
-      <div><h3>Evolução do saldo</h3>${svgSaldo(a)}</div>
+    <div class="agente-grade${evo?.grafico ? " larga" : ""}">
+      <div><h3>Evolução do saldo</h3>${evo?.controles ?? ""}${evo?.grafico ?? svgSaldo(a)}</div>
       ${htmlLeitura(a)}
     </div>
   </section>`;
@@ -3862,31 +3948,7 @@ function htmlEstadoComandos(e) {
   return `<p class="meta estado-comandos" aria-label="Estado dos comandos do monitor">${partes.map((x) => `<span>${x}</span>`).join("")}
     <a class="btn pequeno" href="${hrefCtx(ctxLente, "comandos")}">${ico("power")} Comandos</a></p>`;
 }
-// Histórico (22/11/2026, pedido do Diogo): uma página só para o que já aconteceu. As operações do mercado inteiro, na
-// modalidade escolhida (cada corretora, teórico ou sem disparo), e as mudanças de comando. O histórico de cada fonte e
-// de cada canal continua na página dele.
-function vistaHistorico(modo = "todos", conta = "demo") {
-  modo = modoNoCtx(modo);
-  if (ctxLente !== "forex" && !(estado.monitorFontes ?? []).length) return vistaContextoVazio(`Histórico · ${CONTEXTOS[ctxLente].nome}`);
-  const p = painelDaModalidade(CONSOLIDADO, estado, modo, conta), corr = corretoraDoModo(modo), todos = p?.agentes?.find((a) => a.id === TODOS) ?? p?.agentes?.[0];
-  const nav = `<div class="linha-modalidades"><nav class="segmentado modalidades" aria-label="Qual histórico mostrar"><span class="seg-rot">Mostrar</span>${modalidadesDoCtx()
-    .map(([k, rot]) => `<a href="${hrefHistorico(k, conta)}" ${k === modo ? 'aria-current="page"' : ""}>${rot}</a>`).join("")}</nav>${corr
-    ? `<nav class="segmentado contas" aria-label="Conta"><span class="seg-rot">Conta</span>${[["demo", "Demo"], ["real", "Real"]].map(([k, rot]) => `<a href="${hrefHistorico(modo, k)}" ${k === conta ? 'aria-current="page"' : ""}>${rot}</a>`).join("")}</nav>` : ""}</div>`;
-  return `<main class="uma">
-    ${avisoErro()}
-    <div class="cabecalho-proj compacto" style="--cor:${cor("monitor")}">
-      <div class="bloco">
-        <a class="voltar" href="${hrefCtx(ctxLente, CONSOLIDADO)}">${ico("back")} Resultado</a>
-        <h1><i class="ponto" aria-hidden="true"></i>Histórico · ${esc(CONTEXTOS[ctxLente].nome)}</h1>
-        <div class="meta"><span>Tudo que já aconteceu: as operações do mercado, uma a uma, e as mudanças de comando. O histórico de cada fonte e de cada canal fica na página dele.</span></div>
-      </div>
-    </div>
-    ${nav}
-    <div class="linha-modalidades">${htmlPeriodo()}${htmlCategoriaFiltro()}</div>
-    <section class="painel agente" aria-label="Operações do ${esc(CONTEXTOS[ctxLente].nome)}">${todos ? htmlHistorico(todos) : `<p class="vazio">Nenhuma operação nesta modalidade nos últimos 30 dias.</p>`}</section>
-    ${htmlHistoricoComandos()}
-  </main>`;
-}
+// Histórico de comandos: lista das mudanças (página Comandos); os marcos ficam na curva de saldo do Resultado
 function htmlHistoricoComandos(limite = 80) {
   const lista = (estadoBruto?.comandosHistorico ?? []).filter((m) => m?.em && m.texto && (!m.ctx || m.ctx === "todos" || m.ctx === ctxLente))
     .sort((p, q) => new Date(q.em) - new Date(p.em));
@@ -3895,7 +3957,7 @@ function htmlHistoricoComandos(limite = 80) {
     <p class="meta">Cada mudança feita nesta página fica registrada e aparece como um marco na curva de saldo, para comparar o resultado antes e depois. Vale para qualquer origem: esta página, script ou a troca automática da prioridade (que aparece aqui, mas não vira marco).</p>
     ${lista.length ? `<ul class="lista compacta rolavel" data-rolavel="cmd-historico">${lista.slice(0, limite).map((m) => `<li><b class="num">${quandoFoi(m.em)}</b><span>${esc(m.texto)}</span>${m.fonte && FONTES[m.fonte] ? `<span class="badge muted">${FONTES[m.fonte]}</span>` : ""}${m.ctx === "todos" ? `<span class="badge muted">os dois mercados</span>` : ""}${m.auto ? `<span class="badge muted">automática</span>` : ""}</li>`).join("")}</ul>`
       : `<p class="vazio">Nenhuma mudança registrada ainda.</p>`}
-    ${lista.length > limite ? `<p class="meta"><a href="${hrefCtx(ctxLente, "historico")}">Ver as ${lista.length} mudanças no Histórico</a></p>` : ""}
+    ${lista.length > limite ? `<p class="meta">Mostrando as ${limite} mais recentes de ${lista.length}.</p>` : ""}
   </section>`;
 }
 function botaoFonte(f, e) {
@@ -3949,7 +4011,7 @@ function vistaComandos(foco) {
       </div>
     </div>
     ${typeof htmlEstDecisoes === "function" ? htmlEstDecisoes(ctxLente) : ""}
-    ${blocoFontes}<div class="bloco"><h2>Modo de custos</h2><p class="meta">Standard usa Claude; No Money troca a leitura para Hy4, desliga a confirmação e o auditor.</p>${htmlModoCustos(e)}</div><div class="bloco"><h2>Leitura dos prints</h2><p class="meta">Troca o modelo usado na leitura das imagens (só este processo). O Sonnet continua na confirmação e nos agentes.</p>${htmlModeloLeitura(e)}</div>${blocoLeitura}${blocoExec}${blocoAgentes}${blocoMaquina}${htmlHistoricoComandos(8)}
+    ${blocoFontes}<div class="bloco"><h2>Modo de custos</h2><p class="meta">Standard usa Claude; No Money troca a leitura para Hy4, desliga a confirmação e o auditor.</p>${htmlModoCustos(e)}</div><div class="bloco"><h2>Leitura dos prints</h2><p class="meta">Troca o modelo usado na leitura das imagens (só este processo). O Sonnet continua na confirmação e nos agentes.</p>${htmlModeloLeitura(e)}</div>${blocoLeitura}${blocoExec}${blocoAgentes}${blocoMaquina}${htmlHistoricoComandos(80)}
   </main>`;
 }
 
@@ -4047,8 +4109,12 @@ function htmlOutrasCorretoras(modo) {
   }).join("");
 }
 
-const hrefAnalise = (f, id, modo = rotaAtual().modo ?? "padrao", conta = rotaAtual().conta ?? "demo") =>
-  `#/${f}/${encodeURIComponent(id)}${modo && modo !== "padrao" ? `?m=${modo}${corretoraDoModo(modo) && conta === "real" ? "&c=real" : ""}` : ""}`;
+const hrefAnalise = (f, id, modo = rotaAtual().modo ?? "padrao", conta = rotaAtual().conta ?? "demo", aba = rotaAtual().aba ?? "") => {
+  const q = [];
+  if (modo && modo !== "padrao") { q.push(`m=${modo}`); if (corretoraDoModo(modo) && conta === "real") q.push("c=real"); }
+  if (aba === "ops") q.push("a=ops");
+  return `#/${f}/${encodeURIComponent(id)}${q.length ? `?${q.join("&")}` : ""}`;
+};
 
 // Totais lado a lado (18/11/2026, pedido do Diogo): cada corretora (executado, na moeda da conta) e o Teórico, da unidade aberta
 function htmlFaixaTotais(f, id, modo, conta) {
@@ -4202,7 +4268,7 @@ function resumoRecolhido(html) {
   });
 }
 
-function vistaAnalise(f, id, modo = "todos", conta = "demo") {
+function vistaAnalise(f, id, modo = "todos", conta = "demo", aba = "") {
   modo = modoNoCtx(modo);
   if (f !== CONSOLIDADO && ctxLente !== "forex" && !(estado.monitorFontes ?? []).some((x) => x.fonte === f) && !(estado.monitorResultados ?? []).some((x) => x.fonte === f)) return vistaContextoVazio(`${FONTES[f]} · ${CONTEXTOS[ctxLente].nome}`);
   // Bovespa (16/11/2026, pedido do Diogo): a mesma página do Forex, com a aba Todos e cada canal em R$ (antes era só R,
@@ -4229,8 +4295,9 @@ function vistaAnalise(f, id, modo = "todos", conta = "demo") {
   const navMostrar = temFaixa ? "" : `<nav class="segmentado modalidades" aria-label="Resultado"><span class="seg-rot">Mostrar</span>${modalidadesDoCtx()
     .map(([k, rotulo]) => `<a href="${hrefAnalise(f, id ?? TODOS, k, conta)}" ${k === modo ? 'aria-current="page"' : ""}>${rotulo}</a>`).join("")}</nav>`;
   const navConta = comOrdens ? `<nav class="segmentado contas" aria-label="Conta"><span class="seg-rot">Conta</span>${[["demo", "Demo"], ["real", "Real"]].map(([k, rot]) => `<a href="${hrefAnalise(f, id ?? TODOS, modo, k)}" ${k === conta ? 'aria-current="page"' : ""}>${rot}</a>`).join("")}</nav>` : "";
-  const navPeriodo = ehAgentes ? "" : htmlPeriodo() + (consol ? htmlCategoriaFiltro() : "");
-  const modalidades = !(navMostrar || navConta || navPeriodo) ? "" : `<div class="linha-modalidades">${temExec ? navMostrar + navConta : ""}${navPeriodo}</div>`;
+  // uma barra só de filtros para as duas abas (08/12/2026): base, conta, período, fonte e tipo; no celular fica recolhida
+  const navPeriodo = (ehAgentes ? "" : htmlPeriodo()) + htmlFonteFiltro(f) + (consol || FONTES_DE_LIVE.has(f) ? htmlCategoriaFiltro() : "");
+  const modalidades = `<details class="recolhe-movel filtros" ${innerWidth >= 560 ? "open" : ""}><summary>${ico("chevron")}Filtros</summary><div class="linha-modalidades">${temExec ? navMostrar + navConta : ""}${navPeriodo}</div></details>`;
   const estadoConta = comOrdens ? htmlEstadoExecucao(conta, corr[1]) : "";
   const aviso = erro ? `<div class="aviso erro">${ico("alert")}<span>${esc(erro)}</span></div>` : "";
   if (!p?.agentes?.length) {
@@ -4241,6 +4308,10 @@ function vistaAnalise(f, id, modo = "todos", conta = "demo") {
   }
   const atual = p.agentes.find((a) => a.id === id) ?? p.agentes[0];
   const unidades = p.agentes.filter((a) => a.tipo !== "todos");
+  const top = topLucro(unidades), kEvo = evoChave(f, modo, conta), idsEvo = evoIds(kEvo, unidades);
+  const porItem = evoModo === "itens" && evoComCurva(unidades).length > 1;
+  const abas = `<nav class="abas-pagina" aria-label="Partes do resultado">${[["", "Desempenho", null], ["ops", "Operações", atual.historico?.length ?? 0]].map(([k, rot, n]) =>
+    `<a href="${hrefAnalise(f, id ?? TODOS, undefined, undefined, k)}" ${k === aba ? 'aria-current="page"' : ""}>${rot}${n == null ? "" : ` <span class="count">${n}</span>`}</a>`).join("")}</nav>`;
   const max = Math.max(1, ...unidades.map((a) => Math.abs(a.metricas.lucro_usd)));
   const rotSaldoTab = p.agentes.find((a) => a.rotulo_saldo)?.rotulo_saldo ?? rotuloSaldo;
   // os dois acertos lado a lado (22/11/2026, crítica Impeccable): o da modalidade aberta e o da outra base (teórico ×
@@ -4255,33 +4326,39 @@ function vistaAnalise(f, id, modo = "todos", conta = "demo") {
       <h2 id="h-comp">${ico("target")} Comparação <span class="count">${unidades.length} ${unidades.length === 1 ? um : varios}</span><span class="meta dica-comp">clique num nome para abrir</span>${temExec
         ? `<span class="direita"><a class="btn pequeno" href="${hrefCtx(ctxLente, "comandos")}${consol ? "" : `?f=${f}`}" title="Abre a página Comandos, no bloco de execução${consol ? "" : ` do ${FONTES[f]}`}">${ico("power")} Alterar execução</a></span>` : ""}</h2>
       <div class="rolagem rolavel-y" data-rolavel="comparacao-${f}"><table class="tabela comparacao vira-lista">
-        <thead><tr><th scope="col">${um[0].toUpperCase() + um.slice(1)}</th>${ehAgentes ? `<th scope="col">Modo</th>` : ""}${thComp("ops", "Operações")}${thComp("acerto", `Acerto ${rotAqui}`)}${outroModo && rotOutro ? `<th scope="col">Acerto ${esc(rotOutro)}</th>` : ""}${thComp("lucro", comOrdens ? "Resultado" : rotSaldoTab, "col-zero")}${thComp("fator", "Fator de lucro")}${thComp("queda", "Queda máxima")}<th scope="col">Execução</th></tr></thead>
+        <thead><tr><th scope="col">${um[0].toUpperCase() + um.slice(1)}</th>${ehAgentes ? `<th scope="col">Modo</th>` : ""}${thComp("ops", "Operações")}${thComp("acerto", `Acerto ${rotAqui}`)}${outroModo && rotOutro ? `<th scope="col">Acerto ${esc(rotOutro)}</th>` : ""}${thComp("lucro", comOrdens ? "Resultado" : rotSaldoTab, "col-zero")}${thComp("fator", "Fator de lucro")}${thComp("queda", "Queda máxima")}<th scope="col">Execução</th>${porItem ? `<th scope="col">No gráfico</th>` : ""}</tr></thead>
         <tbody>${ordenarComparacao(p.agentes).map((a) => `<tr ${a.id === atual.id ? 'aria-current="true"' : ""}>
-          <td><a href="${hrefAnalise(f, a.id)}">${esc(a.id)}</a></td>
+          <td><a href="${hrefAnalise(f, a.id)}">${esc(a.id)}</a>${seloTop(top.get(a.id))}</td>
           ${ehAgentes ? `<td>${a.tipo === "todos" ? "" : a.self_learning ? seloAuto("self-learning") : `<span class="badge muted">fixo</span>`}</td>` : ""}
           <td class="num" data-rot="Operações">${a.metricas.ops}</td><td class="num" data-rot="Acerto ${esc(rotAqui)}">${pct(a.metricas.acerto_pct)}</td>${outroModo && rotOutro ? `<td class="num" data-rot="Acerto ${esc(rotOutro)}">${acertoOutro(a.id)}</td>` : ""}
           <td class="col-zero" data-rot="${comOrdens ? "Resultado" : rotSaldoTab}">${barraZero(a.metricas.lucro_usd, max, din(a.metricas.lucro_usd))}</td>
           <td class="num" data-rot="Fator de lucro">${a.metricas.fator_lucro == null ? "—" : fatorTxt(a.metricas.fator_lucro)}</td>
           <td class="num" data-rot="Queda máxima"><span class="${corV(-a.metricas.drawdown_usd)}">${din(-a.metricas.drawdown_usd)}</span></td>
-          <td class="exec-cel">${!temExec || a.tipo === "todos" ? "" : consol ? (a.fonte ? seloExecucao(a.fonte) : "") : seloExecucao(f, a.id)}</td></tr>`).join("")}</tbody></table></div>
+          <td class="exec-cel">${!temExec || a.tipo === "todos" ? "" : consol ? (a.fonte ? seloExecucao(a.fonte) : "") : seloExecucao(f, a.id)}</td>${!porItem ? "" : `<td class="evo-cel">${a.tipo === "todos" || !a.curva?.length ? "" : `<input type="checkbox" data-acao="evo-item" data-id="${esc(a.id)}" aria-label="Mostrar ${esc(a.id)} no gráfico"${idsEvo.has(a.id) ? " checked" : idsEvo.size >= EVO_MAX ? " disabled" : ""}>`}</td>`}</tr>`).join("")}</tbody></table></div>
     </section>`;
+  const evo = evoComCurva(unidades).length > 1 ? { controles: htmlEvolucaoControles(unidades, idsEvo, din, top),
+    grafico: porItem ? svgEvolucaoItens(evoComCurva(unidades).filter((a) => idsEvo.has(a.id)).slice(0, EVO_MAX), din, top) : null } : null;
+  const desempenho = () => `${(() => {
+      // página de corretora: a curva teórica da mesma unidade entra por baixo, para ver o que a execução perdeu ou ganhou
+      const teo = comOrdens ? painelDaModalidade(f, estado, "todos")?.agentes?.find((x) => x.id === atual.id) : null;
+      curvaTeoricaDaPagina = teo?.curva?.length > 1 ? { curva: teo.curva, din: dinheiro(teo), moeda: teo.moeda ?? "US$" } : null;
+      try { return htmlAgente(atual, evo); } finally { curvaTeoricaDaPagina = null; }
+    })()}
+    ${consol ? `<div class="linha-modalidades"><span class="segmentado" role="group" aria-label="Como comparar as fontes"><span class="seg-rot">Comparar por</span>${[["dinheiro", "Dinheiro"], ["placar", "Alvo × stop"]]
+      .map(([k, rot]) => `<button type="button" data-acao="visao-comp" data-visao="${k}" aria-pressed="${k === visaoComp}">${rot}</button>`).join("")}</span></div>` : ""}
+    ${consol && visaoComp === "placar" ? `${htmlFiltroAtivo(estado)}${htmlPlacar(estado)}` : comparacao}
+    ${consol && htmlAtrasos(estado) ? `<details class="recolhe-movel sempre"><summary>${ico("chevron")}Atraso das leituras</summary>${htmlAtrasos(estado)}</details>` : ""}
+    <details class="recolhe-movel sempre"><summary>${ico("chevron")}Onde atua, horários e lados</summary>${htmlAgenteDetalhe(atual)}</details>`;
+  const operacoes = () => `<section class="painel agente" aria-label="Operações de ${esc(atual.id)}">${atual.historico ? htmlHistorico(atual)
+    : `<p class="vazio">Esta base não traz as operações uma a uma. Escolha outra base nos cartões acima.</p>`}</section>`;
   return `<main class="uma">
     ${aviso}
     ${cab}
     ${htmlFaixaTotais(f, atual.id, modo, conta)}
     ${modalidades}
     ${estadoConta}
-    ${(() => {
-      // página de corretora: a curva teórica da mesma unidade entra por baixo, para ver o que a execução perdeu ou ganhou
-      const teo = comOrdens ? painelDaModalidade(f, estado, "todos")?.agentes?.find((x) => x.id === atual.id) : null;
-      curvaTeoricaDaPagina = teo?.curva?.length > 1 ? { curva: teo.curva, din: dinheiro(teo), moeda: teo.moeda ?? "US$" } : null;
-      try { return htmlAgente(atual); } finally { curvaTeoricaDaPagina = null; }
-    })()}
-    ${consol ? `<div class="linha-modalidades"><span class="segmentado" role="group" aria-label="Como comparar as fontes"><span class="seg-rot">Comparar por</span>${[["dinheiro", "Dinheiro"], ["placar", "Alvo × stop"]]
-      .map(([k, rot]) => `<button type="button" data-acao="visao-comp" data-visao="${k}" aria-pressed="${k === visaoComp}">${rot}</button>`).join("")}</span></div>` : ""}
-    ${consol && visaoComp === "placar" ? `${htmlFiltroAtivo(estado)}${htmlPlacar(estado)}` : comparacao}
-    ${consol && htmlAtrasos(estado) ? `<details class="recolhe-movel" ${innerWidth >= 560 ? "open" : ""}><summary>${ico("chevron")}Atraso das leituras</summary>${htmlAtrasos(estado)}</details>` : ""}
-    ${consol ? `<details class="recolhe-movel" ${innerWidth >= 560 ? "open" : ""}><summary>${ico("chevron")}Onde atua, horários e lados</summary>${htmlAgenteDetalhe(atual, hrefHistorico(modo, conta))}</details>` : htmlAgenteDetalhe(atual, null)}
+    ${abas}
+    ${aba === "ops" ? operacoes() : desempenho()}
     ${painelExec}
   </main>`;
 }
@@ -4397,7 +4474,7 @@ function render(forcar = true) {
     estado = { ...estado, monitorResultados: (estado.monitorResultados ?? []).filter((r) => dentro(r.resolvido_em)),
       monitorOrdens: (estado.monitorOrdens ?? []).filter((o) => o.status === "aberta" || o.status === "pendente" || dentro(o.fechado_em ?? o.criado_em)) };
   }
-  const comCategoria = !!categoriaFiltro && ((rota.tipo === "analise" && rota.fonte === CONSOLIDADO) || rota.tipo === "historico");
+  const comCategoria = !!categoriaFiltro && rota.tipo === "analise" && (rota.fonte === CONSOLIDADO || FONTES_DE_LIVE.has(rota.fonte));
   categoriaAplicada = comCategoria ? categoriaFiltro : "";
   if (comCategoria && estado) {
     const daCat = (fonte, nome) => naCategoria(estado, fonte, nome, categoriaFiltro);
@@ -4410,7 +4487,7 @@ function render(forcar = true) {
   let corpo = rota.tipo === "ambientes" && typeof vistaAmbientes === "function" ? vistaAmbientes()
     : ambAtual === "real" && doMonitor && estadoBruto.realIndisponivel && typeof vistaRealIndisponivel === "function" ? vistaRealIndisponivel()
     : rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
-    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "historico" ? vistaHistorico(rota.modo, rota.conta) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta) : vistaGeral();
+    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta, rota.aba) : vistaGeral();
   if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
   if (typeof ambAvisoDaPagina === "function" && doMonitor) corpo = corpo.replace(/(<main[^>]*>)/, (m) => m + ambAvisoDaPagina(rota));
   const app = document.getElementById("app");
@@ -4580,6 +4657,12 @@ document.addEventListener("click", (ev) => {
     return document.querySelector(`.th-ordem[data-acao="comp-ordem"][data-col="${col}"]`)?.focus({ preventScroll: true });
   }
   if (acao === "visao-comp") { visaoComp = b.dataset.visao === "placar" ? "placar" : "dinheiro"; return render(); }
+  if (acao === "evo-modo") { evoModo = b.dataset.modo === "itens" ? "itens" : "total"; evoFoco = ""; return render(); }
+  if (acao === "evo-foco") { evoFoco = evoFoco === b.dataset.id ? "" : b.dataset.id; render();
+    return [...document.querySelectorAll("button[data-acao='evo-foco']")].find((x) => x.dataset.id === b.dataset.id)?.focus({ preventScroll: true }); }
+  if (acao === "evo-padrao" || acao === "evo-limpar") { const r = rotaAtual(), k = evoChave(r.fonte, modoNoCtx(r.modo === "padrao" ? modoPadrao(r) : r.modo), r.conta);
+    if (acao === "evo-limpar") evoSel.set(k, new Set()); else evoSel.delete(k);
+    evoFoco = ""; return render(); }
   if (acao === "visao-sinais") { visaoSinais = b.dataset.visao; try { localStorage.setItem("visaoSinais", visaoSinais); } catch (e) { /* sem armazenamento: vale só nesta página */ } return render(); }
   if (acao === "hist-lado") { histLado = b.dataset.lado; histLimite = HIST_PASSO; return render(); }
   if (acao === "hist-mais") { histLimite += Number(b.dataset.passo) || HIST_PASSO; return render(); }
@@ -4797,8 +4880,23 @@ document.addEventListener("input", (ev) => {
   rascunhoTetos.valores[ctx][seg] = n;
   document.querySelector("[data-acao='tetos-ok']")?.removeAttribute("disabled");
 });
+document.addEventListener("input", (ev) => {  // busca do seletor de itens da curva: filtra a lista na tela, sem redesenhar
+  if (!ev.target.matches?.("input[data-acao='evo-busca']")) return;
+  evoBusca = ev.target.value;
+  const t = evoBusca.trim().toLowerCase();
+  ev.target.closest(".multi-caixa")?.querySelectorAll(".multi-lista li").forEach((li) => { li.hidden = !!t && !li.textContent.toLowerCase().includes(t); });
+});
 document.addEventListener("change", (ev) => {
   if (ev.target.matches("select[data-acao='filtro-lista']") && ev.target.value) definirFiltro(ev.target.value);
+  if (ev.target.matches("input[data-acao='evo-item']")) {  // item entra ou sai da curva por item (só tela)
+    const r = rotaAtual(), modo = modoNoCtx(r.modo === "padrao" ? modoPadrao(r) : r.modo), k = evoChave(r.fonte, modo, r.conta), idItem = ev.target.dataset.id;
+    const unidades = (painelDaModalidade(r.fonte, estado, modo, r.conta)?.agentes ?? []).filter((a) => a.tipo !== "todos");
+    const sel = new Set(evoIds(k, unidades)), naTabela = !!ev.target.closest("table");
+    if (ev.target.checked) { if (sel.size < EVO_MAX) sel.add(idItem); } else sel.delete(idItem);
+    evoSel.set(k, sel);
+    render();
+    [...document.querySelectorAll("input[data-acao='evo-item']")].find((x) => x.dataset.id === idItem && !!x.closest("table") === naTabela)?.focus({ preventScroll: true });
+  }
   if (ev.target.matches("select[data-acao='hist-ativo']")) {  // só filtra a tela; o foco volta ao seletor depois do redesenho
     histAtivo = ev.target.value; histLimite = HIST_PASSO;
     render();
