@@ -1174,6 +1174,18 @@ b.num:not(.pos):not(.neg) { font-weight: 500; }
 @media (max-width: 560px) { .resumo-painel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resumo-painel .rp-heroi > b.num.rp-grande { font-size: 30px; }
   .resumo-painel .total-corretora:nth-child(2n) { border-right: 1px solid var(--line); } .resumo-painel .total-corretora:nth-child(2n+1):not(.rp-heroi) { border-right: 0; }
   .hist-filtros .segmentado { border-radius: 0; } }
+/* v185 (08/12/2026): índice de seções nas páginas longas, explicação recolhida em "Como ler", alvo de toque nas tabelas */
+.indice-secoes { position: sticky; z-index: 5; grid-column: 1 / -1; display: flex; gap: 4px 18px; overflow-x: auto; white-space: nowrap;
+  padding: 6px 0; background: var(--bg); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.indice-secoes::-webkit-scrollbar { display: none; }
+.indice-secoes button { flex: none; background: none; border: 0; padding: 4px 0; min-height: 28px; font: inherit; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.indice-secoes button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+details.como-ler > summary { margin-top: 4px; }
+details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
+@media (pointer: coarse) {
+  .indice-secoes button { min-height: 40px; }
+  main td a:not(.btn), main th .th-ordem { display: inline-flex; align-items: center; min-height: 32px; }
+}
 </style>
 </head>
 <body>
@@ -1225,6 +1237,6 @@ b.num:not(.pos):not(.neg) { font-weight: 500; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
 <script src="ambiente.js?v=3"></script>
-<script src="app.js?v=184"></script>
+<script src="app.js?v=185"></script>
 </body>
 </html>

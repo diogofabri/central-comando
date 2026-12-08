@@ -974,7 +974,7 @@ function htmlSecaoDecisoes(pendentes, resolvidas, titulo = "Decisões pendentes"
     <h2 id="h-decisoes">${ico("inbox")} ${titulo} <span class="count ${pendentes.length ? "alerta" : ""}">${pendentes.length}</span></h2>
     ${pendentes.length ? pendentes.map(htmlDecisao).join("") : `<p class="vazio">Nada esperando por você.</p>`}
     <details><summary>${ico("chevron")}Últimas resolvidas <span class="count">${resolvidas.length}</span></summary>
-      <ul class="lista">${resolvidas.map((d) => `<li>#${d.id} ${esc(d.titulo)}<div class="meta"><span class="chip"><i class="ponto" style="background:${cor(d.projeto_id)}"></i>${esc(nomeProj(d.projeto_id))}</span>${esc(RESULTADO[d.status] ?? d.status)} via ${esc(d.decidido_por)} · ${quando(d.decidido_em)}${d.resposta ? ` · “${esc(d.resposta)}”` : ""}</div></li>`).join("") || `<li class="vazio">Nenhuma ainda.</li>`}</ul>
+      <ul class="lista">${resolvidas.map((d) => `<li>#${d.id} ${esc(d.titulo)}<div class="meta"><span class="chip"><i class="ponto" style="background:${cor(d.projeto_id)}"></i>${esc(nomeProj(d.projeto_id))}</span><span>${esc(RESULTADO[d.status] ?? d.status)} via ${esc(d.decidido_por)}</span><span>${quando(d.decidido_em)}</span>${d.resposta ? `<span>“${esc(d.resposta)}”</span>` : ""}</div></li>`).join("") || `<li class="vazio">Nenhuma ainda.</li>`}</ul>
     </details>
   </section>`;
 }
@@ -991,7 +991,7 @@ function htmlFormInstrucao(projetoFixo) {
 }
 
 function htmlInstrucoes(lista) {
-  return `<ul class="lista" style="margin-top:12px">${lista.map((i) => `<li>${esc(i.texto)}<div class="meta"><span class="chip"><i class="ponto" style="background:${cor(i.projeto_id)}"></i>${esc(nomeProj(i.projeto_id))}</span>${esc(i.status)} · via ${esc(i.origem)} · ${quando(i.criado_em)}${i.resultado ? ` · ${esc(i.resultado)}` : ""}</div></li>`).join("") || `<li class="vazio">Nenhuma instrução ainda.</li>`}</ul>`;
+  return `<ul class="lista" style="margin-top:12px">${lista.map((i) => `<li>${esc(i.texto)}<div class="meta"><span class="chip"><i class="ponto" style="background:${cor(i.projeto_id)}"></i>${esc(nomeProj(i.projeto_id))}</span><span>${esc(i.status)} via ${esc(i.origem)}</span><span>${quando(i.criado_em)}</span>${i.resultado ? `<span>${esc(i.resultado)}</span>` : ""}</div></li>`).join("") || `<li class="vazio">Nenhuma instrução ainda.</li>`}</ul>`;
 }
 
 function htmlEventos(eventos, { filtros = false } = {}) {
@@ -1003,7 +1003,7 @@ function htmlEventos(eventos, { filtros = false } = {}) {
   const cls = (t) => t === "alerta" || t === "erro" ? "critical" : t === "aprendizado" ? "warning" : "muted";
   return `${chips}<div>${lista.slice(0, 40).map((v) => `<div class="evento"><i class="ponto" style="--cor:${cor(v.projeto_id)}"></i>
     <div><span class="badge ${cls(v.tipo)}">${esc(TIPO_EVENTO[v.tipo] ?? v.tipo)}</span> ${esc(v.titulo)}
-      <div class="meta"><span class="chip">${esc(nomeProj(v.projeto_id))}</span>${esc(v.agente)}${v.nivel ? ` · ${esc(v.nivel)}` : ""} · ${quando(v.criado_em)}</div></div></div>`).join("") || `<p class="vazio">Sem atividade ainda.</p>`}</div>`;
+      <div class="meta"><span class="chip">${esc(nomeProj(v.projeto_id))}</span><span>${esc(v.agente)}</span>${v.nivel ? `<span>${esc(v.nivel)}</span>` : ""}<span>${quando(v.criado_em)}</span></div></div></div>`).join("") || `<p class="vazio">Sem atividade ainda.</p>`}</div>`;
 }
 
 function htmlPendencias(c, { compacto = false } = {}) {
@@ -3303,11 +3303,11 @@ const thComp = (col, rot, cls = "") => { const ativa = compOrdem.col === col;
 // na tela, sobre os resultados e as ordens (as ordens ainda abertas ficam sempre). O painel dos agentes do Forex vem
 // pronto do executor para 30 dias e não muda com o período.
 // "Hoje" (23/11/2026, pedido do Diogo: ver as operações do dia de uma categoria): periodoDias = 0 corta na meia-noite
-// local deste aparelho; vale o fechamento (resultado resolvido ou ordem fechada), como nos outros períodos.
+// UTC (08/12/2026: era a meia-noite do aparelho; a ponte e o resumo da conta cortam às 00:00 UTC); vale o fechamento (resultado resolvido ou ordem fechada), como nos outros períodos.
 let periodoDias = 30;
 const PERIODOS = [[0, "Hoje"], [7, "7 dias"], [15, "15 dias"], [30, "30 dias"]];
-const inicioDoPeriodo = () => { if (periodoDias) return Date.now() - periodoDias * 864e5; const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-const textoPeriodo = () => (periodoDias ? `últimos ${periodoDias} dias` : "hoje (desde 00:00)");
+const inicioDoPeriodo = () => { if (periodoDias) return Date.now() - periodoDias * 864e5; const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d.getTime(); };
+const textoPeriodo = () => (periodoDias ? `últimos ${periodoDias} dias` : "hoje (desde 00:00 UTC)");
 const htmlPeriodo = () => `<span class="segmentado" role="group" aria-label="Período"><span class="seg-rot">Período</span>${PERIODOS.map(([d, rot]) =>
   `<button type="button" data-acao="periodo" data-dias="${d}" aria-pressed="${d === periodoDias}"${d ? "" : ` title="Operações fechadas desde 00:00 (hora deste aparelho); as abertas continuam"`}>${rot}</button>`).join("")}</span>`;
 // Canais do Consolidado e do Histórico (23/11/2026, pedido do Diogo). Desde 24/11/2026: Todos | Live traders | Robôs |
@@ -4396,6 +4396,49 @@ function detalhesComChave(raiz) {
 // listas com rolagem própria (17/11/2026, pedido do Diogo): a barra de rolagem some no Windows e no celular, então cada
 // lista ganha um aviso de que há mais itens: degradê na borda de baixo e um selo "+N abaixo" clicável, que somem no fim
 const listasAbertas = new Set();  // listas que o usuário mandou mostrar inteiras no celular (por página)
+// Páginas longas (08/12/2026, v185; auditoria com as skills de heurísticas e de arquitetura de informação): Visão geral,
+// Saúde, Comandos e Auditoria passavam de 8 telas sem um jeito de saltar. O índice sai dos próprios <h2> da página, fica
+// preso abaixo do cabeçalho e só rola a tela (nada é gravado, a rota não muda).
+const PAGINAS_COM_INDICE = new Set(["geral", "saude", "comandos", "auditoria"]);
+const alturaDoTopo = () => document.querySelector("header.topo")?.offsetHeight ?? 0;
+function montarIndice(app, rota) {
+  const main = app.querySelector("main");
+  if (!main || !PAGINAS_COM_INDICE.has(rota.tipo)) return;
+  const titulos = [...main.querySelectorAll("h2")].filter((h) => h.offsetWidth > 0);
+  if (titulos.length < 5) return;
+  const nav = document.createElement("nav");
+  nav.className = "indice-secoes";
+  nav.setAttribute("aria-label", "Seções desta página");
+  titulos.forEach((h, i) => {
+    h.dataset.secao = i;
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.acao = "ir-secao"; b.dataset.secao = i;
+    const soTexto = [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(" ").replace(/\s+/g, " ").trim();
+    b.textContent = (soTexto || h.textContent.trim()).replace(/\s*\(\d+\)$/, "");
+    nav.append(b);
+  });
+  nav.style.top = `${alturaDoTopo()}px`;
+  main.prepend(nav);
+}
+window.addEventListener("resize", () => { const nav = document.querySelector(".indice-secoes"); if (nav) nav.style.top = `${alturaDoTopo()}px`; });
+
+// Texto de explicação recolhido (08/12/2026, v185): o parágrafo que ensina a ler o cartão ficava sempre aberto (16 na
+// Saúde, 12 em Comandos) e empurrava o dado para baixo. Vira um "Como ler" fechado; o texto é o mesmo. Fica de fora o
+// parágrafo que traz dado medido (número em destaque, selo, data, "há N min") e o que tem controle dentro.
+function recolherExplicacoes(app) {
+  app.querySelectorAll("main p").forEach((p) => {
+    if (!p.matches(".nota, .aud-nota, .meta, :not([class])")) return;
+    const t = p.textContent.trim();
+    if (t.length < 160 || p.closest("details, table, li, dialog") || p.querySelector("b, strong, .num, .badge, button, input, select, time, details")) return;
+    if (/\d{2}\/\d{2}\/\d{2}|há \d+ (s|min|h|d)\b/.test(t)) return;
+    const d = document.createElement("details"), s = document.createElement("summary");
+    d.className = "como-ler";
+    s.innerHTML = `${ico("chevron")}Como ler`;
+    p.replaceWith(d);
+    d.append(s, p);
+  });
+}
+
 function prepararRolagens(raiz) {
   const estreita = matchMedia("(max-width: 560px)").matches;
   raiz.querySelectorAll("[data-rolavel]").forEach((el) => {
@@ -4503,7 +4546,7 @@ function render(forcar = true) {
     : ambAtual === "real" && doMonitor && estadoBruto.realIndisponivel && typeof vistaRealIndisponivel === "function" ? vistaRealIndisponivel()
     : rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
     : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta, rota.aba) : vistaGeral();
-  if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
+  if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00 UTC)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
   if (typeof ambAvisoDaPagina === "function" && doMonitor) corpo = corpo.replace(/(<main[^>]*>)/, (m) => m + ambAvisoDaPagina(rota));
   const app = document.getElementById("app");
   const abertos = nova ? null : new Map(detalhesComChave(app).map(([d, k]) => [k, d.open]));
@@ -4514,6 +4557,8 @@ function render(forcar = true) {
   rolagens.size && app.querySelectorAll("[data-rolavel]").forEach((el) => { const y = rolagens.get(el.dataset.rolavel); if (y) el.scrollTop = y; });
   rotularTabelas(app);
   prepararRolagens(app);
+  recolherExplicacoes(app);  // antes de restaurar os recolhíveis abertos: o "Como ler" aberto continua aberto
+  montarIndice(app, rota);
   restaurarMenu(focoMenu);
   abertos?.size && detalhesComChave(app).forEach(([d, k]) => { if (abertos.has(k)) d.open = abertos.get(k); });
   document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
@@ -4661,6 +4706,11 @@ document.addEventListener("click", (ev) => {
   if (acao === "filtro-eventos") { filtroEventos = b.dataset.projeto; return render(); }
   // histórico: filtro, ordenação e "mostrar mais" só mexem na tela (nada é gravado)
   if (acao === "hist-filtro") { histFiltro = b.dataset.filtro; histLimite = HIST_PASSO; return render(); }
+  if (acao === "ir-secao") {
+    const h = document.querySelector(`main h2[data-secao="${b.dataset.secao}"]`);
+    if (h) scrollTo({ top: h.getBoundingClientRect().top + scrollY - alturaDoTopo() - b.parentElement.offsetHeight - 16, behavior: reduzMovimento() ? "auto" : "smooth" });
+    return;
+  }
   if (acao === "lista-toda") { listasAbertas.add(b.dataset.lista); return render(); }
   if (acao === "categoria-filtro") { categoriaFiltro = CATEGORIAS_FILTRO.some(([k]) => k === b.dataset.categoria) ? b.dataset.categoria : ""; histLimite = HIST_PASSO; return render(); }
   if (acao === "destaque-base") { destaqueBase = BASES_DESTAQUE.some(([k]) => k === b.dataset.base) ? b.dataset.base : "real"; return render(); }
