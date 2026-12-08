@@ -3414,7 +3414,7 @@ function htmlEvolucaoControles(unidades, ids, din, top) {
         <input type="search" data-acao="evo-busca" value="${esc(evoBusca)}" placeholder="Buscar pelo nome" aria-label="Buscar item pelo nome">
         <div class="multi-acoes"><button type="button" class="btn pequeno" data-acao="evo-padrao">Melhores e piores</button><button type="button" class="btn pequeno" data-acao="evo-limpar">Limpar</button></div>
         <p class="meta" role="status">${cheio ? `Limite de ${EVO_MAX} linhas: desmarque uma para escolher outra.` : `Até ${EVO_MAX} linhas ao mesmo tempo.`}</p>
-        <ul class="multi-lista" data-rolavel="evo-itens">${lista.map((a) => { const on = ids.has(a.id);
+        <ul class="multi-lista" data-rolavel="evo-itens" data-inteira>${lista.map((a) => { const on = ids.has(a.id);
           return `<li${busca && !a.id.toLowerCase().includes(busca) ? " hidden" : ""}><label><input type="checkbox" data-acao="evo-item" data-id="${esc(a.id)}"${on ? " checked" : cheio ? " disabled" : ""}><span class="multi-nome">${esc(nomeCurto(a.id, 40))}</span>${seloTop(top.get(a.id))}<span class="num ${corV(a.metricas.lucro_usd)}">${esc(din(a.metricas.lucro_usd))}</span></label></li>`; }).join("")}</ul>
       </div></details></div>`;
 }
@@ -4395,7 +4395,8 @@ function prepararRolagens(raiz) {
     // celular (22/11/2026): sem altura máxima nem rolagem própria; a lista longa mostra os primeiros itens e um botão
     if (estreita) {
       const itens = el.matches("ul") ? [...el.children] : [...el.querySelectorAll("tbody tr")], limite = el.matches("ul") ? 3 : 5;
-      if (itens.length > limite && !listasAbertas.has(el.dataset.rolavel)) {
+      // data-inteira: lista de escolha com busca (itens da curva): cortar em 3 esconderia o que a busca procura
+      if (itens.length > limite && !listasAbertas.has(el.dataset.rolavel) && !el.hasAttribute("data-inteira")) {
         itens.slice(limite).forEach((x) => x.classList.add("oculta-movel"));
         const mais = document.createElement("button");
         mais.type = "button"; mais.className = "btn pequeno ver-todos"; mais.dataset.acao = "lista-toda"; mais.dataset.lista = el.dataset.rolavel;
