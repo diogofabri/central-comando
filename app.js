@@ -2729,6 +2729,7 @@ function htmlResumoPainel(e) {
   const atencao = niveis.filter((n) => n === "atencao").length, inativas = niveis.filter((n) => n === "inativa").length;
   const abertos = fontesDoCtx().reduce((n, f) => n + sinaisVigentes(e, f).filter((s) => !foraDaExecucao(s)).length, 0);  // a mesma conta do painel Sinais ativos
   const item = (rot, corpo, cls = "") => `<div class="total-corretora estatico ${cls}"><span class="total-rot">${rot}</span>${corpo}</div>`;
+  let temHeroi = false;  // só a primeira conta viva leva o número grande
   const contas = ["real", "demo"].map((modo) => {
     const s = e.execucao?.estado?.[modo];
     if (!s) return "";
@@ -2752,19 +2753,22 @@ function htmlResumoPainel(e) {
     const contagem = (l) => { const n = nOps(l); return `${n} ${n === 1 ? "operação" : "operações"}${n !== l.length ? ` (${l.length} ordens)` : ""}`; };
     const kCorr = corretorasDoCtx().find(([, nomeC]) => nomeC === s.corretora)?.[0];
     const hrefConta = `${hrefCtx(ctxLente, CONSOLIDADO)}${kCorr ? `?m=${kCorr}${modo === "real" ? "&c=real" : ""}` : ""}`;
-    return item(nome, `<span class="rp-sub">em aberto agora</span>
-      <b class="num ${comLucro ? cor(flut) : ""}">${comLucro || !s.abertas ? din(flut) : "—"}</b>
-      <span>${s.abertas ?? 0} ${s.abertas === 1 ? "posição aberta" : "posições abertas"} · ${s.pendentes ?? 0} ${s.pendentes === 1 ? "ordem pendente" : "ordens pendentes"}${ultimo ? " · pelo último negócio" : ""}${semCot ? ` · sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>
-      <span class="meta">fechado hoje <b class="num ${cor(soma(deHoje))}">${din(soma(deHoje))}</b> em ${contagem(deHoje)}</span>
+    // 08/12/2026 (aprovado pelo Diogo): o número grande da página é o fechado de hoje, o que ele abre para ver; o
+    // em aberto agora segue ao lado, com o seu nome (os três tempos de 22/11 continuam separados e nomeados)
+    const heroi = !temHeroi; temHeroi = true;
+    return item(nome, `<span class="rp-sub">fechado hoje</span>
+      <b class="num rp-grande ${cor(soma(deHoje))}">${din(soma(deHoje))}</b>
+      <span>em ${contagem(deHoje)}</span>
+      <span class="meta">em aberto agora <b class="num ${comLucro ? cor(flut) : ""}">${comLucro || !s.abertas ? din(flut) : "—"}</b> em ${s.abertas ?? 0} ${s.abertas === 1 ? "posição aberta" : "posições abertas"} · ${s.pendentes ?? 0} ${s.pendentes === 1 ? "ordem pendente" : "ordens pendentes"}${ultimo ? " · pelo último negócio" : ""}${semCot ? ` · sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>
       <span class="meta">fechado em 30 dias <b class="num ${cor(soma(fechadas))}">${din(soma(fechadas))}</b> em ${contagem(fechadas)}</span>
-      <span class="meta"><a href="${hrefConta}">ver o resultado desta conta</a></span>`);
+      <span class="meta"><a href="${hrefConta}">ver o resultado desta conta</a></span>`, heroi ? "rp-heroi" : "");
   }).join("");
   return `<section class="faixa-totais resumo-painel" aria-label="Resumo do ${esc(CONTEXTOS[ctxLente].nome)} agora">
+    ${contas}
     ${PREGOES[ctxLente] ? item("Mercado", `<div class="pregao-b3" data-pregao="${ctxLente}" data-sessoes="1">${htmlPregao(ctxLente, true)}</div>`, "rp-mercado") : ""}
     ${item("Fontes", `<b class="num">${noAr} de ${niveis.length}</b><span>no ar${paradas ? ` · ${paradas} ${paradas > 1 ? "paradas" : "parada"}` : ""}${atencao ? ` · ${atencao} com atenção` : ""}${inativas ? ` · ${inativas} ${inativas > 1 ? "inativas" : "inativa"} (fim de semana ou desligada)` : ""}</span>`, paradas ? "rp-alerta" : "")}
     ${htmlAtencao(e, niveis, item)}
     ${item("Sinais abertos", `<b class="num">${abertos}</b><span>${abertos === 1 ? "sinal ativo agora" : "sinais ativos agora"}</span>`)}
-    ${contas}
   </section>`;
 }
 

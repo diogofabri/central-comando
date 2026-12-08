@@ -1147,6 +1147,33 @@ details.multi[open] > summary .ico { transform: rotate(90deg); }
 /* v166: monitores do PC (liga e desliga pelo dashboard) */
 .pc-lista .canal-linha .btn { flex: none; }
 .pc-lista .canal-linha .badge { white-space: normal; line-height: 1.3; padding-block: 3px; text-align: left; max-width: 46%; }
+/* Hierarquia (08/12/2026, v182, proposta aprovada pelo Diogo). Medido na página Agora: 506 textos em peso 600 contra
+   254 em 400, 391 elementos em pílula. Três regras: (1) negrito só em resultado (ganho ou perda) e em nome; número
+   neutro fica em peso normal; (2) pílula só para estado: filtro vira aba sublinhada, contagem e selo neutro viram texto;
+   (3) na página Agora, o fechado do dia é o número grande e os outros indicadores ficam em segundo plano. */
+.num { font-weight: 400; }
+b.num, .num.pos, .num.neg, td.num.pos, td.num.neg { font-weight: 600; }
+b.num:not(.pos):not(.neg) { font-weight: 500; }
+.total-corretora > b.num, .indicador .valor, .faixa .valor { font-weight: 600; }
+.count { background: none; padding: 0; border-radius: 0; color: var(--ink-2); }
+.count.alerta { background: var(--critical-soft); padding: 1px 8px; border-radius: 999px; color: var(--critical); }
+.aba .count { margin-left: 0; }
+.badge.muted { border-color: transparent; padding: 0; min-height: 0; border-radius: 0; }
+.linha-modalidades { gap: 4px 28px; }
+.linha-modalidades .segmentado, .hist-filtros .segmentado, .evo-controles .segmentado { border: 0; padding: 0; border-radius: 0; background: none; gap: 0 2px; }
+.linha-modalidades .segmentado .seg-rot, .hist-filtros .segmentado .seg-rot, .evo-controles .segmentado .seg-rot { padding: 0 8px 0 0; font-size: 12px; color: var(--ink-2); }
+.linha-modalidades .segmentado :is(a, button), .hist-filtros .segmentado button, .evo-controles .segmentado button { border-radius: 0; padding: 0 8px; border-bottom: 2px solid transparent; background: none; }
+.linha-modalidades .segmentado :is(a, button):hover, .hist-filtros .segmentado button:hover, .evo-controles .segmentado button:hover { background: none; color: var(--ink); border-bottom-color: var(--line-2); }
+.linha-modalidades .segmentado :is(a[aria-current], button[aria-pressed="true"]), .hist-filtros .segmentado button[aria-pressed="true"], .evo-controles .segmentado button[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.resumo-painel:has(.rp-heroi) { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); }
+.resumo-painel .total-corretora .total-rot { font-weight: 500; font-size: 12px; }
+.resumo-painel .total-corretora > b.num { font-size: 16px; }
+.resumo-painel .rp-heroi > b.num.rp-grande { font-size: 34px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 600; margin: 2px 0; }
+.resumo-painel .rp-heroi .total-rot { font-size: 14px; color: var(--ink); }
+@media (max-width: 1100px) { .resumo-painel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); } .resumo-painel .rp-heroi { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 560px) { .resumo-painel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resumo-painel .rp-heroi > b.num.rp-grande { font-size: 30px; }
+  .resumo-painel .total-corretora:nth-child(2n) { border-right: 1px solid var(--line); } .resumo-painel .total-corretora:nth-child(2n+1):not(.rp-heroi) { border-right: 0; }
+  .hist-filtros .segmentado { border-radius: 0; } }
 </style>
 </head>
 <body>
@@ -1198,6 +1225,6 @@ details.multi[open] > summary .ico { transform: rotate(90deg); }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=3"></script>
 <script src="ambiente.js?v=3"></script>
-<script src="app.js?v=181"></script>
+<script src="app.js?v=182"></script>
 </body>
 </html>
