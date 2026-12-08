@@ -2746,7 +2746,10 @@ function htmlResumoPainel(e) {
     const comLucro = Object.keys(s.flutuante ?? {}).length, semCot = Math.max(0, (s.abertas ?? 0) - comLucro);
     const ultimo = Object.values(s.flutuante ?? {}).some((x) => x?.referencia);
     const fechadas = (e.monitorOrdens ?? []).filter((o) => o.modo === modo && o.status === "fechada" && o.resultado != null && (!s.corretora || o.corretora === s.corretora));
-    const meiaNoite = new Date().setHours(0, 0, 0, 0), soma = (l) => l.reduce((a, o) => a + (Number(o.resultado) || 0), 0);
+    // o dia começa às 00:00 UTC, como na ponte (`execucao._resultado_dia`), e não à meia-noite do relógio do navegador:
+    // em 08/12/2026 o VPS (UTC+1) contava 7 ordens das 23h de ontem (+€ 75,24) e o "fechado hoje" ficava a € 94 do
+    // "resultado do dia" do estado da conta; e o mesmo painel dava outro número no celular
+    const meiaNoite = new Date().setUTCHours(0, 0, 0, 0), soma = (l) => l.reduce((a, o) => a + (Number(o.resultado) || 0), 0);
     const deHoje = fechadas.filter((o) => o.fechado_em && new Date(o.fechado_em).getTime() >= meiaNoite);
     // operação = sinal com as suas parciais (24/11/2026: "em 9 operações" eram 9 ordens de 5 operações)
     const nOps = (l) => new Set(l.map((o) => `${o.fonte}|${o.sinal_id}`)).size;
@@ -2756,7 +2759,7 @@ function htmlResumoPainel(e) {
     // 08/12/2026 (aprovado pelo Diogo): o número grande da página é o fechado de hoje, o que ele abre para ver; o
     // em aberto agora segue ao lado, com o seu nome (os três tempos de 22/11 continuam separados e nomeados)
     const heroi = !temHeroi; temHeroi = true;
-    return item(nome, `<span class="rp-sub">fechado hoje</span>
+    return item(nome, `<span class="rp-sub" title="Ordens fechadas desde as 00:00 UTC (a hora de Lisboa no inverno)">fechado hoje</span>
       <b class="num rp-grande ${cor(soma(deHoje))}">${din(soma(deHoje))}</b>
       <span>em ${contagem(deHoje)}</span>
       <span class="meta">em aberto agora <b class="num ${comLucro ? cor(flut) : ""}">${comLucro || !s.abertas ? din(flut) : "—"}</b> em ${s.abertas ?? 0} ${s.abertas === 1 ? "posição aberta" : "posições abertas"} · ${s.pendentes ?? 0} ${s.pendentes === 1 ? "ordem pendente" : "ordens pendentes"}${ultimo ? " · pelo último negócio" : ""}${semCot ? ` · sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>
@@ -4095,7 +4098,7 @@ function htmlEstadoExecucao(modo, corretora = null) {
   if (!s.conectado || parada) return `<div class="aviso erro">${ico("alert")}<span>${conta}: ${!s.conectado ? `desconectada (${esc(s.aviso ?? "sem motivo")})` : "sem notícia da ponte"} · atualizado ${quando(s.atualizado_em)}</span></div>`;
   const din = dinheiro({ moeda: s.moeda });
   const partes = [`<span class="badge good"><i class="ponto vivo" aria-hidden="true"></i>${conta} conectada${s.corretora ? ` · ${esc(s.corretora)}` : ""}</span>`, `<span>${esc(s.servidor ?? "")}</span>`,
-    `<span>${s.abertas} abertas · ${s.pendentes} pendentes</span>`, `<span>resultado do dia <b class="num ${corV(s.resultado_dia)}">${din(s.resultado_dia)}</b></span>`];
+    `<span>${s.abertas} abertas · ${s.pendentes} pendentes</span>`, `<span title="Soma das ordens fechadas desde as 00:00 UTC com o resultado das posições abertas agora, como a ponte calcula">hoje, fechado + em aberto <b class="num ${corV(s.resultado_dia)}">${din(s.resultado_dia)}</b></span>`];
   if (s.lote != null) partes.push(`<span>lote ${String(s.lote).replace(".", ",")}</span>`);
   if (s.volumes) partes.push(`<span>${Object.entries(s.volumes).map(([k, v]) => `${k === "acoes" ? "ações" : k} ${v}`).join(" · ")}</span>`);
   if (s.day_trade) partes.push(`<span>${esc((s.day_trade.ativos ?? []).join("/"))} day trade: sem entrada após ${esc(s.day_trade.ultima_entrada)}, zera às ${esc(s.day_trade.zerar_as)}</span>`);

@@ -42,9 +42,9 @@ function htmlEstLeitura(est, onde) {
 function htmlEstProposta(p, comBotoes) {
   const [rot, cls] = EST_ORIGEM[p.origem] ?? [p.origem, "muted"];
   const ev = p.evidencia ?? {};
-  const medida = [ev.ocorrencias ? `${ev.ocorrencias} ocorrência${ev.ocorrencias > 1 ? "s" : ""}` : "", ev.impacto != null ? `impacto ${dinheiroSinal(ev.impacto, ctxLente === "bovespa" ? "BRL" : "USD") || ev.impacto}` : ""].filter(Boolean).join(" · ");
+  const medida = [ev.ocorrencias ? `${ev.ocorrencias} ocorrência${ev.ocorrencias > 1 ? "s" : ""}` : "", ev.impacto != null ? `impacto ${dinheiroSinal(ev.impacto, ctxLente === "bovespa" ? "BRL" : "USD") || esc(String(ev.impacto))}` : ""].filter(Boolean).join(" · ");  // já é HTML (o valor vem com a cor do ganho ou da perda)
   return `<li class="est-prop"><div class="est-prop-txt"><b>${esc(p.texto)}</b>
-      <span class="meta">${htmlBadge(cls, rot)} ${p.item ? esc(p.item) : "regra geral da fonte"}${medida ? ` · ${esc(medida)}` : ""} · proposta em ${estData(p.criado_em)} · #${p.id}</span>
+      <span class="meta">${htmlBadge(cls, rot)} ${p.item ? esc(p.item) : "regra geral da fonte"}${medida ? ` · ${medida}` : ""} · proposta em ${estData(p.criado_em)} · #${p.id}</span>
       ${p.motivo ? `<span class="meta">${esc(p.motivo)}</span>` : ""}
       ${htmlEstLeitura(p, "prop")}
       ${ev.exemplos ? `<details data-chave="est-ev-${p.id}"><summary>Exemplos da auditoria</summary><p class="est-ev">${esc(ev.exemplos)}</p></details>` : ""}</div>
