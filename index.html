@@ -1159,12 +1159,10 @@ b.num:not(.pos):not(.neg) { font-weight: 500; }
 .count.alerta { background: var(--critical-soft); padding: 1px 8px; border-radius: 999px; color: var(--critical); }
 .aba .count { margin-left: 0; }
 .badge.muted { border-color: transparent; padding: 0; min-height: 0; border-radius: 0; }
-.linha-modalidades { gap: 4px 28px; }
-.linha-modalidades .segmentado, .hist-filtros .segmentado, .evo-controles .segmentado { border: 0; padding: 0; border-radius: 0; background: none; gap: 0 2px; }
-.linha-modalidades .segmentado .seg-rot, .hist-filtros .segmentado .seg-rot, .evo-controles .segmentado .seg-rot { padding: 0 8px 0 0; font-size: 12px; color: var(--ink-2); }
-.linha-modalidades .segmentado :is(a, button), .hist-filtros .segmentado button, .evo-controles .segmentado button { border-radius: 0; padding: 0 8px; border-bottom: 2px solid transparent; background: none; }
-.linha-modalidades .segmentado :is(a, button):hover, .hist-filtros .segmentado button:hover, .evo-controles .segmentado button:hover { background: none; color: var(--ink); border-bottom-color: var(--line-2); }
-.linha-modalidades .segmentado :is(a[aria-current], button[aria-pressed="true"]), .hist-filtros .segmentado button[aria-pressed="true"], .evo-controles .segmentado button[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+/* v186 (08/12/2026): os filtros voltam ao controle segmentado. Como abas sublinhadas (v182) eram quatro grupos lado a lado,
+   cada um com o seu traço, soltos no fundo; o Diogo achou feio. Do v182 ficam só o rótulo do grupo menor e o ativo em peso médio. */
+.linha-modalidades .segmentado .seg-rot, .hist-filtros .segmentado .seg-rot, .evo-controles .segmentado .seg-rot { font-size: 12px; color: var(--ink-2); }
+.linha-modalidades .segmentado :is(a[aria-current], button[aria-pressed="true"]), .hist-filtros .segmentado button[aria-pressed="true"], .evo-controles .segmentado button[aria-pressed="true"] { font-weight: 500; }
 @media (min-width: 1101px) { .resumo-painel:has(.rp-heroi) { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); } }
 .resumo-painel .total-corretora .total-rot { font-weight: 500; font-size: 12px; }
 .resumo-painel .total-corretora > b.num { font-size: 16px; }
@@ -1172,8 +1170,7 @@ b.num:not(.pos):not(.neg) { font-weight: 500; }
 .resumo-painel .rp-heroi .total-rot { font-size: 14px; color: var(--ink); }
 @media (max-width: 1100px) { .resumo-painel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); } .resumo-painel .rp-heroi { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--line); } }
 @media (max-width: 560px) { .resumo-painel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resumo-painel .rp-heroi > b.num.rp-grande { font-size: 30px; }
-  .resumo-painel .total-corretora:nth-child(2n) { border-right: 1px solid var(--line); } .resumo-painel .total-corretora:nth-child(2n+1):not(.rp-heroi) { border-right: 0; }
-  .hist-filtros .segmentado { border-radius: 0; } }
+  .resumo-painel .total-corretora:nth-child(2n) { border-right: 1px solid var(--line); } .resumo-painel .total-corretora:nth-child(2n+1):not(.rp-heroi) { border-right: 0; } }
 /* v185 (08/12/2026): índice de seções nas páginas longas, explicação recolhida em "Como ler", alvo de toque nas tabelas */
 .indice-secoes { position: sticky; z-index: 5; grid-column: 1 / -1; display: flex; gap: 4px 18px; overflow-x: auto; white-space: nowrap;
   padding: 6px 0; background: var(--bg); border-bottom: 1px solid var(--line); scrollbar-width: none; }
@@ -1237,6 +1234,6 @@ details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
 <script src="ambiente.js?v=3"></script>
-<script src="app.js?v=185"></script>
+<script src="app.js?v=186"></script>
 </body>
 </html>
