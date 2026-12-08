@@ -3359,6 +3359,7 @@ function topLucro(unidades) {
 const seloTop = (n) => (n ? `<span class="top-lucro" role="img" aria-label="${n}.º maior lucro do período" title="${n}.º maior lucro do período"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.2 7-6.2-3.3-6.2 3.3 1.2-7L1.9 9.2l7-1z"/></svg><b aria-hidden="true">${n}</b></span>` : "");
 const nomeCurto = (t, n = 20) => { const s = String(t ?? "").replace(/^[▶️📱🌐\s]+/u, ""); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 
+const fimDe = (s) => s.pts[s.pts.length - 1];
 function svgEvolucaoItens(itens, din, top) {
   const series = itens.map((a, i) => {
     const pts = a.curva.map(([t, v]) => [new Date(t).getTime(), v]);
@@ -3367,15 +3368,21 @@ function svgEvolucaoItens(itens, din, top) {
   }).filter((s) => s.pts.length > 1);
   if (!series.length) return `<p class="vazio">Nenhum item escolhido tem operação resolvida neste período. Marque outros em "Itens no gráfico".</p>`;
   const foco = series.some((s) => s.id === evoFoco) ? evoFoco : "";
-  const estreito = innerWidth < 560, W = estreito ? 360 : Math.max(640, Math.min(1200, innerWidth - 100)), H = estreito ? 220 : 300, L = 52, R = estreito ? 10 : 200, T = 14, B = 26, w = W - L - R, h = H - T - B;
+  const estreito = innerWidth < 560, W = estreito ? 360 : Math.max(640, Math.min(1200, innerWidth - 100)), H = estreito ? 220 : 300, L = 52, R = estreito ? 10 : 250, T = 14, B = 26, w = W - L - R, h = H - T - B;
   const todos = series.flatMap((s) => s.pts), t0 = Math.min(...todos.map((q) => q[0])), t1 = Math.max(...todos.map((q) => q[0])) || t0 + 1;
+  // todas as linhas cobrem o período inteiro: zero até a 1.ª operação e o último saldo até o fim. Sem isso, o canal
+  // que parou de operar acaba no meio do gráfico e o nome dele, na ponta direita, fica solto (visto com dados reais)
+  series.forEach((s) => {
+    if (s.pts[0][0] > t0) s.pts.unshift([t0, 0]);
+    if (fimDe(s)[0] < t1) s.pts.push([t1, fimDe(s)[1]]);
+  });
   let yMin = Math.min(0, ...todos.map((q) => q[1])), yMax = Math.max(0, ...todos.map((q) => q[1]));
   const folga = (yMax - yMin || 1) * 0.1; yMin -= yMin < 0 ? folga : 0; yMax += folga;
   const x = (tp) => L + (w * (tp - t0)) / Math.max(1, t1 - t0), y = (v) => T + h - (h * (v - yMin)) / (yMax - yMin);
   const ticks = ticksRedondos(yMin, yMax, estreito ? 3 : 5).filter((v) => v >= yMin && v <= yMax);
   const DIA = 864e5, passoDia = Math.max(1, Math.ceil((t1 - t0) / DIA / (estreito ? 4 : 7))), dias = [];
   if ((t1 - t0) / DIA >= 2) for (let d = new Date(new Date(t0).setHours(24, 0, 0, 0)); d.getTime() < t1; d.setDate(d.getDate() + passoDia)) dias.push(d.getTime());
-  const fim = (s) => s.pts[s.pts.length - 1];
+  const fim = fimDe;
   // rótulos das pontas: de cima para baixo, afastados 14 px; se passarem do fundo, o bloco inteiro sobe
   const pontas = series.map((s) => ({ s, yv: y(fim(s)[1]) })).sort((p, q) => p.yv - q.yv);
   pontas.forEach((pt, k) => { if (k && pt.yv - pontas[k - 1].yv < 14) pt.yv = pontas[k - 1].yv + 14; });
@@ -3389,7 +3396,7 @@ function svgEvolucaoItens(itens, din, top) {
       <line class="eixo zero-linha" x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>
       ${series.map((s) => `<path class="serie ${s.cls}${apagada(s)}" d="${s.pts.map(([tp, v], k) => `${k ? "L" : "M"}${x(tp).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"><title>${esc(nomeCurto(s.id, 60))}: ${esc(din(fim(s)[1]))} em ${s.ops} operações</title></path>`).join("")}
       ${pontas.map(({ s, yv }) => `<circle class="ponta ${s.cls}${apagada(s)}" cx="${x(fim(s)[0]).toFixed(1)}" cy="${y(fim(s)[1]).toFixed(1)}" r="3.5"/>${estreito ? ""
-        : `<text class="rot-serie ${s.cls}${apagada(s)}" x="${(W - R + 10).toFixed(1)}" y="${(yv + 4).toFixed(1)}">${esc(nomeCurto(s.id, 17))} ${esc(din(fim(s)[1]))}</text>`}`).join("")}
+        : `<text class="rot-serie ${s.cls}${apagada(s)}" x="${(W - R + 10).toFixed(1)}" y="${(yv + 4).toFixed(1)}">${esc(nomeCurto(s.id, 24))} ${esc(din(fim(s)[1]))}</text>`}`).join("")}
     </svg>
     <div class="legenda evo-legenda" role="group" aria-label="Destacar uma linha">${series.map((s) => `<button type="button" data-acao="evo-foco" data-id="${esc(s.id)}" aria-pressed="${s.id === foco}" title="Destacar ${esc(nomeCurto(s.id, 60))} no gráfico"><svg viewBox="0 0 26 10" aria-hidden="true"><line x1="1" x2="25" y1="5" y2="5" class="serie ${s.cls}"/></svg>${seloTop(top.get(s.id))}<span>${esc(nomeCurto(s.id, 28))}</span><b class="num ${corV(fim(s)[1])}">${esc(din(fim(s)[1]))}</b></button>`).join("")}</div>
     <p class="meta nota">Saldo acumulado de cada item, a partir de zero, na mesma escala. Clique num nome para destacar a linha. Os marcos de comando e a curva teórica ficam na visão Total.</p>
