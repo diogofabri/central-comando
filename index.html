@@ -838,7 +838,8 @@ small.amostra { font-size: 12px; }
   .resumo-painel .total-corretora { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 10px 12px; }
   .resumo-painel .total-corretora:nth-child(2n) { border-right: 0; }
   .tabela.vira-lista td.cel-vazia { display: none; }
-  .hist-filtros .segmentado { border-radius: 14px; }
+  /* 20 px = meia altura de uma linha: o grupo de uma linha segue em pílula e o que quebra em duas (Fonte) vira retângulo arredondado */
+  .hist-filtros .segmentado, .linha-modalidades .segmentado { border-radius: 20px; }
 }
 @media (pointer: coarse) { .aba-seta { min-width: 44px; min-height: 44px; } a.canal { display: inline-flex; align-items: center; min-height: 32px; } }
 /* v127 (22/11/2026): sugestões da crítica sem perder informação */
@@ -1234,6 +1235,6 @@ details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
 <script src="ambiente.js?v=3"></script>
-<script src="app.js?v=186"></script>
+<script src="app.js?v=187"></script>
 </body>
 </html>
