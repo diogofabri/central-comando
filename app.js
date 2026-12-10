@@ -3911,8 +3911,10 @@ function htmlSeletorCorretora(e) {
 // Forex com duas corretoras (18/11/2026, pedido do Diogo): uma ponte por corretora, cada uma publica
 // execucao:estado:<modo>:<id>. O botão grava execucao:corretora: só a ativa abre ordens novas; a outra segue vigiando as
 // ordens que já abriu até o stop ou o alvo.
-const CORRETORAS_FX = [["capitalcom", "Capital.com", "MT4 da Capital.com (conta demo no VPS), pelo EA MonitorPonte"],
-  ["activtrades", "ActivTrades", "MT5 da ActivTrades: a conta ainda não está configurada no VPS (as ordens novas esperam a ponte dela rodar)"]];
+// 10/12/2026: demo do Forex = ActivTrades (MT5); a demo da Capital.com (MT4) está desligada; o Real do Forex é a
+// Capital.com no MT5 oficial
+const CORRETORAS_FX = [["capitalcom", "Capital.com", "Capital.com: demo no MT4 (desligada desde 09/12); real no MT5 oficial, só os canais ligados no Real"],
+  ["activtrades", "ActivTrades", "MT5 da ActivTrades (conta demo netting no VPS)"]];
 const NOME_CORRETORA_FX = Object.fromEntries(CORRETORAS_FX.map(([k, n]) => [k, n]));
 // suf: "" (Forex: execucao:demo…) ou "@bovespa" (execucao@bovespa:demo…, com as operações marcadas como swing)
 function execucaoDoControle(ctl, suf = "") {
