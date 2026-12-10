@@ -385,7 +385,7 @@ function fonteSupabase(cfg) {
                painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes, monitorItens, monitorSinais, monitorResultados,
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
-               saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
+               saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, ritmoLeituras: ctl["ritmo:leituras"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
                auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados, estrategias, auditorTrava: ctl["auditor:trava"] ?? null,
                auditorEstado: { bovespa: ctl["auditor:bovespa:estado"] ?? null, forex: ctl["auditor:forex:estado"] ?? null },
                auditorControle: { bovespa: ctl["auditor:bovespa"] ?? null, forex: ctl["auditor:forex"] ?? null },
@@ -2024,6 +2024,34 @@ function categoriaDoItem(f, e, i) {
   // "canal~2" é a 2.ª live do mesmo canal: a categoria é a do canal
   return categoriaDoCanal(f, e, String(i.item ?? "").replace(/~\d+$/, "")) ?? categoriaDoCanal(f, e, nomeCanal);
 }
+// Leituras da IA × teto por hora (10/12/2026, pedido do Diogo: "estamos atingindo o limite de leituras por hora?").
+// O seguidor de máquinas do VPS publica a cada minuto `controle.ritmo:leituras` (assinatura.retrato_ritmo): leituras de
+// prints na última hora e nos últimos 10 min, somando TikTok e os dois YouTubes, contra o teto que os supervisores usam
+// (o que falta da janela de 5 h até o alvo, dividido pelo custo de uma leitura e pelo tempo até renovar). "No teto" =
+// os últimos 10 min já gastaram 1/6 do teto da hora: a vez da próxima live espera.
+const hmBrasilia = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+function htmlRitmoLeituras(e) {
+  const r = e.ritmoLeituras;
+  if (!r || typeof r !== "object" || !r.teto_hora) return "";
+  const idadeMin = Math.round((Date.now() - new Date(r.em)) / 60000);
+  const fracao = r.leituras_60 / r.teto_hora;
+  const cls = r.no_limite || fracao >= 1 ? "critical" : fracao >= 0.8 ? "warning" : "good";
+  const estado = r.no_limite ? htmlBadge("critical", "No teto agora: a próxima leitura espera", "alert")
+    : fracao >= 0.8 ? htmlBadge("warning", "Perto do teto", "alert") : htmlBadge("good", "Com folga", "check");
+  const pctTxt = (v) => v == null ? "?" : `${Math.round(v * 100)}%`;
+  const horas = (r.por_hora ?? []).map((h) => `<li><span class="num">${hmBrasilia(h.inicio).slice(0, 2)}h</span> <b class="num">${inteiro(h.n)}</b></li>`).join("");
+  return `<div class="ritmo-leituras">
+    ${htmlBala({ valor: r.leituras_60, meta: r.teto_hora, corCss: `var(--${cls})`, rotuloMeta: "teto por hora",
+      esq: `<span>Leituras da IA na última hora</span>`,
+      dir: `<span><b class="num">${inteiro(r.leituras_60)}</b> de <b class="num">${inteiro(r.teto_hora)}</b> por hora</span>` })}
+    <div class="meta">${estado}
+      <span title="O teto vale por janela de 10 min: um sexto do teto da hora.">últimos 10 min: <b class="num">${inteiro(r.leituras_10)}</b> de <b class="num">${inteiro(r.teto_10)}</b></span>
+      <span>janela de 5 h em <b class="num">${pctTxt(r.uso_5h)}</b>${r.reset_5h ? `, renova às ${hmBrasilia(r.reset_5h)}` : ""}</span>
+      <span>semana em <b class="num">${pctTxt(r.uso_7d)}</b></span>
+      ${idadeMin > 5 ? `<span class="badge muted">dado de há ${idadeMin} min</span>` : ""}</div>
+    ${horas ? `<div class="ritmo-horas"><span class="seg-rot">Por hora (Brasília)</span><ul>${horas}</ul></div>` : ""}
+  </div>`;
+}
 function htmlAoVivo(e) {
   // só o que está sendo monitorado (23/11/2026, pedido do Diogo): fonte desligada em Comandos sai do painel, e no
   // YouTube do Forex a chave Tudo | Só robôs | Só traders tira as lives da categoria que não é lida
@@ -2087,6 +2115,7 @@ function htmlAoVivo(e) {
   return `<section class="painel" aria-labelledby="h-aovivo">
     <h2 id="h-aovivo">${ico("radio")} Ao vivo agora</h2>
     <p class="nota">O que o detector achou no ar na última checagem de cada canal. Cada live tem dois estados: o da live (lendo, aguardando a vez, em recuo, sem slot) e o do sinal do canal (sem sinal aberto, sinal aberto, canal posicionado, confirmando zeragem, sumiço ou saída).</p>
+    ${htmlRitmoLeituras(e)}
     <div class="grade-cartoes">${blocos.join("")}</div>
   </section>`;
 }
