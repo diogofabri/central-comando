@@ -378,7 +378,14 @@ function fonteSupabase(cfg) {
             sbRaiz.from("controle").select("chave,valor").then(ok)]);
           const doReal = (k) => k.startsWith("execucao") || k.startsWith("pc:") || k === "canais:ligados" || k === "comandos:historico";
           cP.forEach((c) => { if (!doReal(c.chave)) ctl[c.chave] = c.valor; });
-          fontesR = fP; itensR = iP; maquinasR = mP; fontesDoVps = true;
+          // só os canais ligados em Comandos do Real (pedido do Diogo, 10/12/2026), com o nome comparado só por letras e números
+          // e sem o ~N da 2.ª live, como a ponte real faz (execucao.py)
+          const chaveCanal = (u) => ambLimpar(u).replace(/~\d+$/, "").replace(/[^\p{L}\p{N}]/gu, "");
+          const ligadosPorCtx = {};
+          for (const [fc, lista] of Object.entries(ctl["canais:ligados"] ?? {}))
+            if (Array.isArray(lista)) (ligadosPorCtx[ctxDe(fc)] ??= new Set()), lista.forEach((c) => ligadosPorCtx[ctxDe(fc)].add(chaveCanal(c)));
+          const ligado = (i) => { const l = ligadosPorCtx[ctxDe(i.fonte)]; return !!l && [i.item, i.nome, String(i.nome ?? "").split(" · ")[0]].some((n) => n && l.has(chaveCanal(String(n).split(":").pop()))); };
+          fontesR = fP; itensR = iP.filter(ligado); maquinasR = mP; fontesDoVps = true;
         } catch { /* sem o public, fica o que o real tem */ }
       }
       // mudanças de comando gravadas pelo gatilho do banco (migração 0020); sem a tabela, só as registradas à mão
@@ -2561,7 +2568,7 @@ function htmlMonitor(e) {
   const estadoCmd = fx ? `${NOME_CORRETORA_FX[e.execucao?.corretora ?? "capitalcom"]} · consenso ${e.consensoLigado ? "ligado" : "desligado"}${leitura !== "todos" ? ` · YouTube: ${leitura === "robo" ? "só robôs" : "só traders"}` : ""}${e.zoomLigado === true ? " · Zoom ligado" : ""}` : "";
   return `<section class="painel" aria-labelledby="h-monitor">
     <h2 id="h-monitor">${ico("radio")} Saúde das fontes <span class="resumo-saude">${htmlResumoSaude(e)}${htmlOperacao(e)}</span></h2>
-    ${e.fontesDoVps ? `<p class="nota">A conta real opera os sinais das lives lidas pelo VPS: estas são as fontes do Demo, só para consulta. Ligar e desligar fontes fica na lente Demo; os canais que vão à conta real, em Comandos do Real.</p>` : htmlEstadoComandos(e)}${trocando ? `<p class="meta">${troca}</p>` : ""}
+    ${e.fontesDoVps ? `<p class="nota">A conta real opera os sinais das lives lidas pelo VPS: estas são as fontes do Demo, só para consulta, e as lives e itens listados são só os dos canais ligados no Real. Ligar e desligar fontes fica na lente Demo; os canais que vão à conta real, em Comandos do Real.</p>` : htmlEstadoComandos(e)}${trocando ? `<p class="meta">${troca}</p>` : ""}
     <div class="grade-cartoes fontes">${fontes.join("")}</div>
   </section>`;
 }
