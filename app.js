@@ -2821,10 +2821,21 @@ function htmlResumoPainel(e) {
     // 08/12/2026 (aprovado pelo Diogo): o número grande da página é o fechado de hoje, o que ele abre para ver; o
     // em aberto agora segue ao lado, com o seu nome (os três tempos de 22/11 continuam separados e nomeados)
     const heroi = !temHeroi; temHeroi = true;
-    return item(nome, `<span class="rp-sub" title="Ordens fechadas desde as 00:00 UTC (a hora de Lisboa no inverno)">fechado hoje</span>
-      <b class="num rp-grande ${cor(soma(deHoje))}">${din(soma(deHoje))}</b>
-      <span>em ${contagem(deHoje)}</span>
-      ${!vivo ? `<span class="meta">${htmlBadge("warning", "ponte sem conexão", "alert")} em aberto agora sem leitura · última notícia ${quando(s.atualizado_em)}</span>${s.aviso ? `<span class="meta">${esc(s.aviso)}</span>` : ""}` : `<span class="meta">em aberto agora <b class="num ${comLucro ? cor(flut) : ""}">${comLucro || !s.abertas ? din(flut) : "—"}</b> em ${s.abertas ?? 0} ${s.abertas === 1 ? "posição aberta" : "posições abertas"} · ${s.pendentes ?? 0} ${s.pendentes === 1 ? "ordem pendente" : "ordens pendentes"}${ultimo ? " · pelo último negócio" : ""}${semCot ? ` · sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>`}
+    // 10/12/2026 (pedido do Diogo, revisão Impeccable): fechado hoje e em aberto agora lado a lado, do mesmo tamanho;
+    // antes o fechado era o único número grande (34 px) e o aberto ficava numa linha miúda, e o valor do topo parecia
+    // ser o que estava aberto no terminal
+    const abertoNum = !vivo ? "—" : comLucro || !s.abertas ? din(flut) : "—";
+    const abertoDet = !vivo ? `${htmlBadge("warning", "ponte sem conexão", "alert")}`
+      : `em ${s.abertas ?? 0} ${s.abertas === 1 ? "posição" : "posições"}${s.pendentes ? ` · ${s.pendentes} ${s.pendentes === 1 ? "pendente" : "pendentes"}` : ""}`;
+    const notaAberto = !vivo ? `<span class="meta">em aberto sem leitura · última notícia ${quando(s.atualizado_em)}${s.aviso ? ` · ${esc(s.aviso)}` : ""}</span>`
+      : (ultimo || semCot) ? `<span class="meta">${ultimo ? "aberto pelo último negócio" : ""}${ultimo && semCot ? " · " : ""}${semCot ? `sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>` : "";
+    return item(nome, `<div class="rp-par">
+        <div class="rp-valor"><span class="rp-sub" title="Ordens fechadas desde as 00:00 UTC (a hora de Lisboa no inverno)">fechado hoje</span>
+          <b class="num rp-grande ${cor(soma(deHoje))}">${din(soma(deHoje))}</b><span class="rp-det">em ${contagem(deHoje)}</span></div>
+        <div class="rp-valor"><span class="rp-sub" title="Lucro das posições abertas agora, operação a operação, pela entrada de cada uma">em aberto agora</span>
+          <b class="num rp-grande ${vivo && comLucro ? cor(flut) : ""}">${abertoNum}</b><span class="rp-det">${abertoDet}</span></div>
+      </div>
+      ${notaAberto}
       <span class="meta">fechado em 30 dias <b class="num ${cor(soma(fechadas))}">${din(soma(fechadas))}</b> em ${contagem(fechadas)}</span>
       <span class="meta"><a href="${hrefConta}">ver o resultado desta conta</a></span>`, heroi ? "rp-heroi" : "");
   }).join("");

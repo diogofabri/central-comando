@@ -1172,10 +1172,13 @@ b.num:not(.pos):not(.neg) { font-weight: 500; }
 @media (min-width: 1101px) { .resumo-painel:has(.rp-heroi) { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); } }
 .resumo-painel .total-corretora .total-rot { font-weight: 500; font-size: 12px; }
 .resumo-painel .total-corretora > b.num { font-size: 16px; }
-.resumo-painel .rp-heroi > b.num.rp-grande { font-size: 34px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 600; margin: 2px 0; }
+.resumo-painel .rp-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 4px 16px; margin: 2px 0 4px; }
+.resumo-painel .rp-valor { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.resumo-painel .rp-valor b.num.rp-grande { font-size: 24px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; }
+.resumo-painel .rp-valor .rp-det { font-size: 12px; color: var(--ink-2); }
 .resumo-painel .rp-heroi .total-rot { font-size: 14px; color: var(--ink); }
 @media (max-width: 1100px) { .resumo-painel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); } .resumo-painel .rp-heroi { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--line); } }
-@media (max-width: 560px) { .resumo-painel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resumo-painel .rp-heroi > b.num.rp-grande { font-size: 30px; }
+@media (max-width: 560px) { .resumo-painel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resumo-painel .rp-valor b.num.rp-grande { font-size: 20px; }
   .resumo-painel .total-corretora:nth-child(2n) { border-right: 1px solid var(--line); } .resumo-painel .total-corretora:nth-child(2n+1):not(.rp-heroi) { border-right: 0; } }
 /* v185 (08/12/2026): índice de seções nas páginas longas, explicação recolhida em "Como ler", alvo de toque nas tabelas */
 .indice-secoes { position: sticky; z-index: 5; grid-column: 1 / -1; display: flex; gap: 4px 18px; overflow-x: auto; white-space: nowrap;
@@ -1240,6 +1243,6 @@ details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
 <script src="ambiente.js?v=4"></script>
-<script src="app.js?v=194"></script>
+<script src="app.js?v=195"></script>
 </body>
 </html>
