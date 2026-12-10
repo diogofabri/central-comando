@@ -2078,7 +2078,12 @@ function htmlAoVivo(e) {
   // só o que está sendo monitorado (23/11/2026, pedido do Diogo): fonte desligada em Comandos sai do painel, e no
   // YouTube do Forex a chave Tudo | Só robôs | Só traders tira as lives da categoria que não é lida
   const fontes = fontesDoCtx().filter((f) => (f === "tiktok" || f === "youtube") && e.monitorComando?.[f] !== false);
-  if (!fontes.length) return "";
+  // canais do Telegram monitorados (10/12/2026, pedido do Diogo): não são lives, mas são lidos o tempo todo; um cartão
+  // com o resumo por canal (o mesmo da Saúde das fontes). No Real, só os canais ligados em Comandos do Real.
+  const tg = fontesDoCtx().includes("telegram") && e.monitorComando?.telegram !== false ? (e.monitorItens ?? []).filter((i) => i.fonte === "telegram") : [];
+  const cartaoTg = tg.length ? `<div class="cartao"><div class="titulo"><span class="nome-fonte">${FONTES.telegram}</span> <span class="count">${new Set(tg.map((i) => i.item.split(":")[0])).size}</span></div>
+      <div class="meta"><span>canais lidos a cada 5 min</span></div>${htmlStatusSites(tg, "telegram")}</div>` : "";
+  if (!fontes.length && !cartaoTg) return "";
   const leitura = ctxLente === "forex" ? e.leituraYoutube ?? "todos" : "todos";
   const ROT_LEITURA = { robo: "só robôs", trader: "só traders" };
   const blocos = fontes.map((f) => {
@@ -2133,6 +2138,7 @@ function htmlAoVivo(e) {
       ${situacoes ? `<div class="situacoes" aria-label="situação das lives no ar">${situacoes}${e.cicloSinais?.[`ciclo:${f}${ctxLente === "bovespa" ? "@bovespa" : ""}`] ? `<span class="badge ${comSinal ? "good" : "muted"}"><b class="num">${comSinal}</b> com sinal aberto</span>` : ""}</div>` : ""}
       ${vivos.length ? `<ul class="lista rolavel" data-rolavel="aovivo-${f}">${linhas}</ul>` : ""}</div>`;
   }).filter(Boolean);
+  if (cartaoTg) blocos.push(cartaoTg);
   if (!blocos.length) return "";
   return `<section class="painel" aria-labelledby="h-aovivo">
     <h2 id="h-aovivo">${ico("radio")} Ao vivo agora</h2>
