@@ -4157,6 +4157,11 @@ function htmlEstadoExecucao(modo, corretora = null) {
   if (!s && corretora) return `<div class="aviso neutro">${ico("radio")}<span>${conta} da ${esc(corretora)}: nenhuma ponte publicou estado ainda (conta não aberta ou ponte desligada).</span></div>`;
   if (!s) return `<div class="aviso neutro">${ico("radio")}<span>${conta}: a ponte do MT5 ainda não rodou. Ela roda no VPS Windows com o MetaTrader 5 da ${corretoraExec()} (roteiro em <code>05-monitor-lives/docs/execucao-automatica.md</code>).</span></div>`;
   const parada = Date.now() - new Date(s.atualizado_em).getTime() > 120e3;
+  // corretora do Forex que não é a ativa no demo, com a ponte parada: desligada de propósito, não é erro (10/12/2026,
+  // pedido do Diogo: a demo da Capital.com, MT4 fechado desde 07/12, aparecia em vermelho com a ActivTrades operando)
+  const idCorr = ctxLente === "forex" && corretora ? (CORRETORAS_FX.find(([, n]) => n === corretora) ?? [])[0] : null;
+  if (modo === "demo" && idCorr && idCorr !== estado.execucao?.corretora && (!s.conectado || parada))
+    return `<div class="aviso neutro">${ico("radio")}<span>${conta} da ${esc(corretora)}: ponte desligada, porque as ordens novas do Forex vão para a ${esc(NOME_CORRETORA_FX[estado.execucao?.corretora] ?? "outra corretora")}. Última notícia ${quando(s.atualizado_em)}.</span></div>`;
   if (!s.conectado || parada) return `<div class="aviso erro">${ico("alert")}<span>${conta}: ${!s.conectado ? `desconectada (${esc(s.aviso ?? "sem motivo")})` : "sem notícia da ponte"} · atualizado ${quando(s.atualizado_em)}</span></div>`;
   const din = dinheiro({ moeda: s.moeda });
   const partes = [`<span class="badge good"><i class="ponto vivo" aria-hidden="true"></i>${conta} conectada${s.corretora ? ` · ${esc(s.corretora)}` : ""}</span>`, `<span>${esc(s.servidor ?? "")}</span>`,
