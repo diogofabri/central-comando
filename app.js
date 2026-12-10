@@ -2820,7 +2820,8 @@ function htmlResumoPainel(e) {
     const hrefConta = `${hrefCtx(ctxLente, CONSOLIDADO)}${kCorr ? `?m=${kCorr}${modo === "real" ? "&c=real" : ""}` : ""}`;
     // 08/12/2026 (aprovado pelo Diogo): o número grande da página é o fechado de hoje, o que ele abre para ver; o
     // em aberto agora segue ao lado, com o seu nome (os três tempos de 22/11 continuam separados e nomeados)
-    const heroi = !temHeroi; temHeroi = true;
+    // 10/12/2026: no Forex (Real e Demo) as duas contas ficam largas, com o fechado e o aberto lado a lado em cada uma
+    const heroi = true; temHeroi = true;
     // 10/12/2026 (pedido do Diogo, revisão Impeccable): fechado hoje e em aberto agora lado a lado, do mesmo tamanho;
     // antes o fechado era o único número grande (34 px) e o aberto ficava numa linha miúda, e o valor do topo parecia
     // ser o que estava aberto no terminal
