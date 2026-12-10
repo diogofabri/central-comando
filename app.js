@@ -2792,17 +2792,22 @@ function htmlResumoPainel(e) {
     if (!s) return "";
     const nome = `Conta ${modo}${s.corretora ? ` · ${esc(s.corretora)}` : ""}`;
     const vivo = s.conectado && Date.now() - new Date(s.atualizado_em).getTime() < 120e3;
-    if (!vivo && modo === "real") return "";  // conta real nunca ligada: fora do resumo (o aviso fica na página da corretora)
-    if (!vivo) return item(nome, `${htmlBadge("warning", "ponte sem conexão", "alert")}<span class="meta">última notícia ${quando(s.atualizado_em)}</span>`);
+    // conta real nunca ligada: fora do resumo (o aviso fica na página da corretora). Com ordens reais no banco ela já
+    // operou: a queda da ponte aparece aqui, com o motivo (10/12/2026, pedido do Diogo: o resumo do Real sumia quando o
+    // EA do MT4 real parava, e parecia defeito do dashboard)
+    const operou = (e.monitorOrdens ?? []).some((o) => o.modo === modo);
+    if (!vivo && modo === "real" && !operou) return "";
+    // sem a ponte, o fechado de hoje e o de 30 dias continuam (saem das ordens); só o "em aberto agora" vira o aviso
+    if (!vivo && !operou) return item(nome, `${htmlBadge("warning", "ponte sem conexão", "alert")}${s.aviso ? `<span class="meta">${esc(s.aviso)}</span>` : ""}<span class="meta">última notícia ${quando(s.atualizado_em)}</span>`);
     // Três tempos, cada um com o seu nome (22/11/2026, pedido do Diogo: o indicador misturava o que está aberto com o
     // "resultado do dia", que na ponte soma as fechadas de hoje COM as abertas). Agora: aberto agora (o número grande),
     // fechado hoje e acumulado das fechadas nos 30 dias; os dois últimos saem das ordens, não da soma da ponte.
-    const din = dinheiro({ moeda: s.moeda }), flut = Object.values(s.flutuante ?? {}).reduce((a, x) => a + (Number(x?.lucro) || 0), 0);
+    const fechadas = (e.monitorOrdens ?? []).filter((o) => o.modo === modo && o.status === "fechada" && o.resultado != null && (!s.corretora || o.corretora === s.corretora));
+    const din = dinheiro({ moeda: s.moeda ?? fechadas.find((o) => o.moeda)?.moeda }), flut = Object.values(s.flutuante ?? {}).reduce((a, x) => a + (Number(x?.lucro) || 0), 0);
     const cor = (v) => (v < 0 ? "neg" : v > 0 ? "pos" : "");
     // posição aberta sem lucro publicado (mercado fechado, sem cotação): nunca mostrar como zero
     const comLucro = Object.keys(s.flutuante ?? {}).length, semCot = Math.max(0, (s.abertas ?? 0) - comLucro);
     const ultimo = Object.values(s.flutuante ?? {}).some((x) => x?.referencia);
-    const fechadas = (e.monitorOrdens ?? []).filter((o) => o.modo === modo && o.status === "fechada" && o.resultado != null && (!s.corretora || o.corretora === s.corretora));
     // o dia começa às 00:00 UTC, como na ponte (`execucao._resultado_dia`), e não à meia-noite do relógio do navegador:
     // em 08/12/2026 o VPS (UTC+1) contava 7 ordens das 23h de ontem (+€ 75,24) e o "fechado hoje" ficava a € 94 do
     // "resultado do dia" do estado da conta; e o mesmo painel dava outro número no celular
@@ -2819,7 +2824,7 @@ function htmlResumoPainel(e) {
     return item(nome, `<span class="rp-sub" title="Ordens fechadas desde as 00:00 UTC (a hora de Lisboa no inverno)">fechado hoje</span>
       <b class="num rp-grande ${cor(soma(deHoje))}">${din(soma(deHoje))}</b>
       <span>em ${contagem(deHoje)}</span>
-      <span class="meta">em aberto agora <b class="num ${comLucro ? cor(flut) : ""}">${comLucro || !s.abertas ? din(flut) : "—"}</b> em ${s.abertas ?? 0} ${s.abertas === 1 ? "posição aberta" : "posições abertas"} · ${s.pendentes ?? 0} ${s.pendentes === 1 ? "ordem pendente" : "ordens pendentes"}${ultimo ? " · pelo último negócio" : ""}${semCot ? ` · sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>
+      ${!vivo ? `<span class="meta">${htmlBadge("warning", "ponte sem conexão", "alert")} em aberto agora sem leitura · última notícia ${quando(s.atualizado_em)}</span>${s.aviso ? `<span class="meta">${esc(s.aviso)}</span>` : ""}` : `<span class="meta">em aberto agora <b class="num ${comLucro ? cor(flut) : ""}">${comLucro || !s.abertas ? din(flut) : "—"}</b> em ${s.abertas ?? 0} ${s.abertas === 1 ? "posição aberta" : "posições abertas"} · ${s.pendentes ?? 0} ${s.pendentes === 1 ? "ordem pendente" : "ordens pendentes"}${ultimo ? " · pelo último negócio" : ""}${semCot ? ` · sem cotação para ${semCot === s.abertas ? "a posição aberta" : `${semCot} das abertas`}` : ""}</span>`}
       <span class="meta">fechado em 30 dias <b class="num ${cor(soma(fechadas))}">${din(soma(fechadas))}</b> em ${contagem(fechadas)}</span>
       <span class="meta"><a href="${hrefConta}">ver o resultado desta conta</a></span>`, heroi ? "rp-heroi" : "");
   }).join("");
