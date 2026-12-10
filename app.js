@@ -1457,13 +1457,13 @@ function textoDecorrido(iso) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 // Pregão da B3 (20/11/2026, pedido do Diogo): timer no topo do Consolidado da Bovespa. Mesmos horários e feriados de
-// 07-monitor-bovespa/monitor_bovespa/pregao.py (minicontratos 09:00–18:30 de Brasília; o WDO fecha às 18:30) e da troca
+// 07-monitor-bovespa/monitor_bovespa/pregao.py (09:00–18:00 de Brasília: desde 10/12/2026 o monitor fecha a Bovespa às 18:00, fim do call das ações) e da troca
 // automática da prioridade das lives. Brasília é UTC−3 fixo (sem horário de verão desde 2019). 2027: a B3 ainda não
 // publicou os feriados, então só fim de semana conta como fechado até a lista ser acrescentada aqui e no pregao.py.
 const B3_FERIADOS = new Set(["2026-01-01", "2026-02-16", "2026-02-17", "2026-04-03", "2026-04-21", "2026-05-01",
   "2026-06-04", "2026-09-07", "2026-10-12", "2026-11-02", "2026-11-20", "2026-12-24", "2026-12-25", "2026-12-31"]);
 const B3_ABERTURA_TARDIA = { "2026-02-18": [13, 0] };
-const B3_ABRE = [9, 0], B3_FECHA = [18, 30], B3_UTC = -3;
+const B3_ABRE = [9, 0], B3_FECHA = [18, 0], B3_UTC = -3;
 
 function pregaoB3(agora = new Date()) {
   const noDia = (dia, [h, m]) => new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), dia.getUTCDate(), h - B3_UTC, m));
