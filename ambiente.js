@@ -187,9 +187,34 @@ function vistaComandosReal() {
     </div></div>
     ${htmlMonitoresPc(ctx)}
     ${htmlCanaisLigados(ctx)}
+    ${htmlLotesReal(ctx)}
     ${typeof htmlEstDecisoes === "function" ? htmlEstDecisoes(ctx) : ""}
     <section class="painel" aria-labelledby="h-amb-hist"><h2 id="h-amb-hist">${ico("clock")} Histórico de comandos do Real</h2>${htmlHistoricoComandos(40)}</section>
   </main>`;
+}
+
+// ---------- Lote por ativo da conta real (10/12/2026, pedido do Diogo) ----------
+// Grava `controle.execucao:lotes` do schema real ({"forex": {"XAUUSD": 0.01, ...}}); a ponte real lê a cada ciclo
+// (execucao.lotes_por_ativo). Só os 10 ativos que a demo do Forex mais operou em 10/12; o resto fica no padrão de 0,01.
+// O MT5 arredonda ao passo e ao mínimo de cada ativo; acima de 5 lotes a ponte ignora e usa o padrão.
+const LOTES_TOP = { forex: [["XAUUSD", "Ouro"], ["XAGUSD", "Prata"], ["NAS100", "Nasdaq 100"], ["GBPUSD", "GBP/USD"], ["BTCUSD", "Bitcoin"],
+  ["EURUSD", "EUR/USD"], ["USDJPY", "USD/JPY"], ["US30", "Dow Jones 30"], ["EURJPY", "EUR/JPY"], ["AUDUSD", "AUD/USD"]] };
+const LOTE_PADRAO = 0.01, LOTE_MAX = 5;
+function htmlLotesReal(ctx) {
+  const ativos = LOTES_TOP[ctx];
+  if (!ativos) return "";
+  const atual = estadoBruto?.lotesReal?.[ctx] ?? {};
+  const linha = ([id, nome]) => {
+    const v = Number(atual[id]) > 0 ? Number(atual[id]) : LOTE_PADRAO;
+    return `<li class="canal-linha lote-linha"><label class="canal-info" for="lote-${id}"><b>${esc(nome)}</b><span class="meta">${id}${atual[id] == null ? " · padrão" : ""}</span></label>
+      <input class="lote-campo" id="lote-${id}" data-lote="${id}" type="number" inputmode="decimal" min="0.01" max="${LOTE_MAX}" step="0.01" value="${v}" aria-label="Lote de ${esc(nome)} na conta real"></li>`;
+  };
+  return `<section class="painel" aria-labelledby="h-amb-lotes" data-lotes-ctx="${ctx}">
+    <h2 id="h-amb-lotes">${ico("target")} Lote por ativo · conta real</h2>
+    <p class="meta">Volume de cada ordem na conta real, por ativo (com parciais, cada parcial leva esse lote). Os ativos fora da lista usam ${String(LOTE_PADRAO).replace(".", ",")}. O MT5 arredonda para o passo e o mínimo de cada ativo; valores acima de ${LOTE_MAX} são ignorados pela ponte. Vale a partir da próxima ordem, sem reiniciar.</p>
+    <ul class="canais-lista">${ativos.map(linha).join("")}</ul>
+    <div class="linha-acoes"><button type="button" class="btn" data-amb-acao="lotes-salvar" data-ctx="${ctx}">Salvar lotes</button></div>
+  </section>`;
 }
 
 // ---------- Monitores do PC: ligar, desligar e ver o estado de cada um, sem linha de comando ----------
@@ -274,6 +299,23 @@ document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("[data-amb-acao]");
   if (!b) return;
   const acao = b.dataset.ambAcao;
+  if (acao === "lotes-salvar") {
+    const ctx = b.dataset.ctx, sec = b.closest("[data-lotes-ctx]"), atual = estadoBruto?.lotesReal?.[ctx] ?? {};
+    const mapa = {}, ruins = [], mudou = [];
+    sec.querySelectorAll("[data-lote]").forEach((i) => {
+      const v = Number(String(i.value).replace(",", "."));
+      if (!(v > 0 && v <= LOTE_MAX)) return ruins.push(i.dataset.lote);
+      mapa[i.dataset.lote] = Math.round(v * 100) / 100;
+      const antes = Number(atual[i.dataset.lote]) > 0 ? Number(atual[i.dataset.lote]) : LOTE_PADRAO;
+      if (mapa[i.dataset.lote] !== antes) mudou.push(`${i.dataset.lote}: ${antes} → ${mapa[i.dataset.lote]}`);
+    });
+    if (ruins.length) return alert(`Lote inválido em ${ruins.join(", ")}: use um número maior que 0 e até ${LOTE_MAX}.`);
+    if (!mudou.length) return alert("Nenhum lote mudou.");
+    // muda o dinheiro arriscado por ordem na conta real: confirma com a lista do que muda
+    if (!confirm(`Mudar o lote na conta REAL?\n\n${mudou.join("\n")}\n\nVale a partir da próxima ordem.`)) return;
+    b.disabled = true; b.classList.add("ocupado");
+    return agir(() => fonte.definirLotesReais(ctx, mapa), { texto: `Real: lote por ativo (${mudou.join("; ")})`, ctx });
+  }
   if (acao === "monitor-pc") {
     const ligar = b.dataset.ligar === "true", nome = b.dataset.nome, ponte = b.dataset.ponte === "true", vivas = Number(b.dataset.vivas) || 0;
     // a ponte é o que envia ordem à conta real: ligar confirma; desligar com ordem viva tira a vigia do stop e do alvo
@@ -454,7 +496,7 @@ function demoEstadoReal(s) {
     .map((r) => ({ ...r, atraso_min: (Number(r.atraso_min) || 1) + 1.5, desde: r.desde ? new Date(new Date(r.desde).getTime() + 3 * 6e4).toISOString() : r.desde }));
   const fontes = [...new Set(Object.entries(AMB_DEMO.ligados).filter(([, l]) => l.length).map(([f]) => f))];
   return { ...s, ambiente: "real", pcEstado: demoPcEstado(), pcMonitores: structuredClone(AMB_DEMO.pc), pcLoginPedido: AMB_DEMO.loginPedido,
-    canaisLigados: structuredClone(AMB_DEMO.ligados), monitorResultados: resultados,
+    canaisLigados: structuredClone(AMB_DEMO.ligados), lotesReal: structuredClone(AMB_DEMO.lotes ?? {}), monitorResultados: resultados,
     monitorSinais: (s.monitorSinais ?? []).filter(doReal).slice(0, 2), monitorOrdens: [],
     monitorItens: (s.monitorItens ?? []).filter((i) => ligado(i.fonte, i.nome) || ligado(i.fonte, i.item)),
     monitorFontes: (s.monitorFontes ?? []).filter((f) => fontes.includes(f.fonte)),
@@ -469,6 +511,7 @@ function demoCanalReal(fonteCtx, canais, ligar) {
   AMB_DEMO.ligados[fonteCtx] = [...l].sort();
 }
 function demoDefinirCanais(valor) { AMB_DEMO.ligados = structuredClone(valor); }
+function demoDefinirLotes(ctx, mapa) { AMB_DEMO.lotes = { ...(AMB_DEMO.lotes ?? {}), [ctx]: { ...mapa } }; }
 function demoPromover(d) {
   const agora = new Date().toISOString();
   AMB_DEMO.promovidas = AMB_DEMO.promovidas.filter((x) => !(x.contexto === d.contexto && x.fonte === d.fonte && x.escopo === d.escopo && (x.item ?? null) === (d.item ?? null)));

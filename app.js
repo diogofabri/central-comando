@@ -403,6 +403,7 @@ function fonteSupabase(cfg) {
       ]);
       return { fontesDoVps, pcLoginPedido: ctl["pc:login:pedido"] ?? null, pcEstado: ctl["pc:estado"] ?? null, pcMonitores: ctl["pc:monitores"] && typeof ctl["pc:monitores"] === "object" ? ctl["pc:monitores"] : {},
                ambiente: amb, canaisLigados: ctl["canais:ligados"] && typeof ctl["canais:ligados"] === "object" ? ctl["canais:ligados"] : {},
+               lotesReal: ctl["execucao:lotes"] && typeof ctl["execucao:lotes"] === "object" ? ctl["execucao:lotes"] : {},
                projetos, pendentes, resolvidas, instrucoes, eventos, taxa: cambio[0]?.brl ?? 5, pausado: ctl.pausa === true,
                painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes: fontesR, monitorItens: itensR, monitorSinais, monitorResultados,
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
@@ -462,6 +463,12 @@ function fonteSupabase(cfg) {
       return r.from("controle").upsert({ chave: "canais:ligados", valor: { ...atual, [fonteCtx]: [...lista].sort() } }).then(ok);
     },
     definirCanaisReais: (valor) => sbRaiz.schema("real").from("controle").upsert({ chave: "canais:ligados", valor }).then(ok),
+    // lote por ativo da conta real (10/12/2026): `execucao:lotes` do schema real, um bloco por mercado (execucao.lotes_por_ativo)
+    definirLotesReais: async (ctx, mapa) => {
+      const r = sbRaiz.schema("real");
+      const atual = (await r.from("controle").select("valor").eq("chave", "execucao:lotes").then(ok))?.[0]?.valor ?? {};
+      return r.from("controle").upsert({ chave: "execucao:lotes", valor: { ...atual, [ctx]: mapa } }).then(ok);
+    },
     // Monitores do PC (02/12/2026): o seguidor do PC (monitor_lives/controle_pc.py, a cada minuto) lê `pc:monitores`, liga
     // ou desliga cada um e publica `pc:estado`. O login só abre a janela no PC; a senha nunca passa por aqui.
     comandarMonitorPc: async (id, ligar) => {
@@ -722,6 +729,7 @@ function fonteDemo() {
     carregar: async (amb = ambAtual) => (amb === "real" && typeof demoEstadoReal === "function" ? demoEstadoReal(structuredClone(s)) : { ...structuredClone(s), ambiente: "demo", canaisLigados: {} }),
     comandarCanalReal: async (f, canais, ligar) => demoCanalReal(f, canais, ligar),
     definirCanaisReais: async (valor) => demoDefinirCanais(valor),
+    definirLotesReais: async (ctx, mapa) => demoDefinirLotes(ctx, mapa),
     promoverEstrategia: async (d) => demoPromover(d),
     comandarMonitorPc: async (id, ligar) => demoMonitorPc(id, ligar),
     pedirLoginPc: async (fonteId) => demoLoginPc(fonteId),

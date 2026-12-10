@@ -1119,6 +1119,10 @@ details.multi[open] > summary .ico { transform: rotate(90deg); }
 .canais-fonte h3 .meta { font-weight: 400; }
 .canais-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 0 32px; }
 .canal-linha { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.lote-linha .canal-info { flex: 1; }
+.lote-campo { width: 96px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.lote-campo:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.linha-acoes { display: flex; justify-content: flex-end; margin-top: 12px; }
 .canal-linha[hidden], .canais-fonte[hidden] { display: none; }
 .canal-info { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .canal-info b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -1243,7 +1247,7 @@ details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
 <script src="saude.js?v=10"></script>
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
-<script src="ambiente.js?v=4"></script>
-<script src="app.js?v=196"></script>
+<script src="ambiente.js?v=5"></script>
+<script src="app.js?v=197"></script>
 </body>
 </html>
