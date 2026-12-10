@@ -51,7 +51,9 @@ function htmlFaixaAmbiente(rota, e) {
   else if (ambAtual === "demo") texto = `<b>DEMO</b><span>conta demo · VPS · nenhuma ordem daqui vai à conta real</span>`;
   else {
     const real = estadoBruto, pc = ambPc(real), n = ambTotalLigados(real), lives = ambLivesAbertas(real);
+    const ponte = Object.values(real?.execucao?.porCorretora?.real ?? {}).find((x) => x?.maquina === "vps") ?? null;
     const estado = real?.realIndisponivel ? `<span class="amb-alerta">${ico("alert")}ambiente ainda não instalado</span>`
+      : real?.fontesDoVps ? `<span>lives lidas pelo VPS${ponte ? ` · ponte ${ponte.conectado ? "conectada" : "desconectada"}` : ""}</span>`
       : !pc.visto ? `<span class="amb-alerta">${ico("alert")}PC ainda não se apresentou</span>`
       : !pc.vivo ? `<span class="amb-alerta">${ico("alert")}PC sem sinal ${haQuanto(new Date(pc.visto).toISOString())}</span>`
       : `<span>PC no ar</span>`;

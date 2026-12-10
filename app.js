@@ -366,6 +366,21 @@ function fonteSupabase(cfg) {
           .in("chave", ["pausa", "painel", "saude:painel", "saude:etapas", "saude:folga", "modelos:saude", "modelos:teste"]).then(ok).catch(() => []);
         comuns.forEach((c) => { ctl[c.chave] = c.valor; });
       }
+      // Fontes do Real vindas do VPS (10/12/2026, pedido do Diogo: "muitos alertas e fontes desligadas" na conta real).
+      // Desde a ponte real no VPS, as lives que alimentam a conta real são as do Demo (schema public); o schema real só
+      // tem fontes quando o PC opera. Sem nenhuma fonte do real atualizada há 15 min, a saúde das fontes, as lives e os
+      // alertas vêm do public, só para leitura. Ordens, sinais, canais ligados e a ponte continuam sendo do real.
+      let fontesDoVps = false, fontesR = monitorFontes, itensR = monitorItens, maquinasR = monitorMaquinas;
+      if (amb === "real" && !monitorFontes.some((f) => Date.now() - new Date(f.atualizado_em) < 15 * 60e3)) {
+        try {
+          const [fP, iP, mP, cP] = await Promise.all([sbRaiz.from("monitor_fontes").select("*").then(ok),
+            sbRaiz.from("monitor_itens").select("*").order("nome").then(ok), sbRaiz.from("monitor_maquinas").select("fonte,maquina,visto_em").then(ok),
+            sbRaiz.from("controle").select("chave,valor").then(ok)]);
+          const doReal = (k) => k.startsWith("execucao") || k.startsWith("pc:") || k === "canais:ligados" || k === "comandos:historico";
+          cP.forEach((c) => { if (!doReal(c.chave)) ctl[c.chave] = c.valor; });
+          fontesR = fP; itensR = iP; maquinasR = mP; fontesDoVps = true;
+        } catch { /* sem o public, fica o que o real tem */ }
+      }
       // mudanças de comando gravadas pelo gatilho do banco (migração 0020); sem a tabela, só as registradas à mão
       const comandosLog = await sb.from("monitor_comandos").select("*").gte("em", ha30d()).order("em").then(ok).catch(() => []);
       // auditor das lives (24/11/2026, auditoria.js): tabelas pequenas, uma linha por canal e dia; o relatório em texto e
@@ -379,10 +394,10 @@ function fonteSupabase(cfg) {
         sb.from("monitor_auditoria_aprendizados").select("*").order("id").then(ok).catch(() => []),
         sb.from("monitor_estrategias").select("*").order("id").then(ok).catch(() => []),  // estrategias.js (29/11/2026)
       ]);
-      return { pcLoginPedido: ctl["pc:login:pedido"] ?? null, pcEstado: ctl["pc:estado"] ?? null, pcMonitores: ctl["pc:monitores"] && typeof ctl["pc:monitores"] === "object" ? ctl["pc:monitores"] : {},
+      return { fontesDoVps, pcLoginPedido: ctl["pc:login:pedido"] ?? null, pcEstado: ctl["pc:estado"] ?? null, pcMonitores: ctl["pc:monitores"] && typeof ctl["pc:monitores"] === "object" ? ctl["pc:monitores"] : {},
                ambiente: amb, canaisLigados: ctl["canais:ligados"] && typeof ctl["canais:ligados"] === "object" ? ctl["canais:ligados"] : {},
                projetos, pendentes, resolvidas, instrucoes, eventos, taxa: cambio[0]?.brl ?? 5, pausado: ctl.pausa === true,
-               painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes, monitorItens, monitorSinais, monitorResultados,
+               painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes: fontesR, monitorItens: itensR, monitorSinais, monitorResultados,
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
                saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, ritmoLeituras: ctl["ritmo:leituras"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
@@ -396,7 +411,7 @@ function fonteSupabase(cfg) {
                categorias: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("categorias:")).map(([k, v]) => [k.slice(11), v?.nomes ?? {}])),
                // canais e lives de Futuros e Minis publicados pelo monitor (30/11/2026): {youtube: {handle: "futuros"}, tiktok: …}
                segmentosCanais: { youtube: ctl["segmentos:youtube"]?.canais ?? {}, tiktok: ctl["segmentos:tiktok"]?.canais ?? {} }, loginPedido: { youtube: ctl["login:youtube:pedido"] === true },
-               consensoLigado: ctl["consenso:modo"] === true, monitorOrdens, monitorMaquinas, execucao: execucaoDoControle(ctl),
+               consensoLigado: ctl["consenso:modo"] === true, monitorOrdens, monitorMaquinas: maquinasR, execucao: execucaoDoControle(ctl),
                execucaoBovespa: execucaoDoControle(ctl, "@bovespa"),
                // modo de cada máquina (controle.maquina:<nome>, gravado por `maquinas operar|leitura|aplicar`)
                maquinasModo: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("maquina:")).map(([k, v]) => [k.slice(8), v])),
@@ -2546,7 +2561,7 @@ function htmlMonitor(e) {
   const estadoCmd = fx ? `${NOME_CORRETORA_FX[e.execucao?.corretora ?? "capitalcom"]} · consenso ${e.consensoLigado ? "ligado" : "desligado"}${leitura !== "todos" ? ` · YouTube: ${leitura === "robo" ? "só robôs" : "só traders"}` : ""}${e.zoomLigado === true ? " · Zoom ligado" : ""}` : "";
   return `<section class="painel" aria-labelledby="h-monitor">
     <h2 id="h-monitor">${ico("radio")} Saúde das fontes <span class="resumo-saude">${htmlResumoSaude(e)}${htmlOperacao(e)}</span></h2>
-    ${htmlEstadoComandos(e)}${trocando ? `<p class="meta">${troca}</p>` : ""}
+    ${e.fontesDoVps ? `<p class="nota">A conta real opera os sinais das lives lidas pelo VPS: estas são as fontes do Demo, só para consulta. Ligar e desligar fontes fica na lente Demo; os canais que vão à conta real, em Comandos do Real.</p>` : htmlEstadoComandos(e)}${trocando ? `<p class="meta">${troca}</p>` : ""}
     <div class="grade-cartoes fontes">${fontes.join("")}</div>
   </section>`;
 }
