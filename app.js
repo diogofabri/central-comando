@@ -153,7 +153,7 @@ function urlCanal(fonte, item) {
     if (item.startsWith("v=")) return `https://www.youtube.com/watch?v=${encodeURIComponent(item.slice(2))}`;
     if (/^UC[\w-]{20,}$/.test(item)) return `https://www.youtube.com/channel/${item}/live`;
     // "canal~2": 2.ª live do mesmo canal (opção x2 do canais-youtube.txt); o link é o do canal
-    return `https://www.youtube.com/@${encodeURIComponent(item.replace(/^@/, "").replace(/~\d+$/, ""))}/live`;
+    return `https://www.youtube.com/@${encodeURIComponent(item.replace(/^@/, "").replace(/[~#].*$/, ""))}/live`;
   }
   if (fonte === "sites") return SITES_URL[item.split(":")[0]] ?? null;
   if (fonte === "telegram") { const c = item.split(":")[0]; return /^-\d+$/.test(c) ? null : `https://t.me/${encodeURIComponent(c)}`; }  // canal privado (id numérico): sem link público
@@ -380,11 +380,12 @@ function fonteSupabase(cfg) {
           cP.forEach((c) => { if (!doReal(c.chave)) ctl[c.chave] = c.valor; });
           // só os canais ligados em Comandos do Real (pedido do Diogo, 10/12/2026), com o nome comparado só por letras e números
           // e sem o ~N da 2.ª live, como a ponte real faz (execucao.py)
-          const chaveCanal = (u) => ambLimpar(u).replace(/~\d+$/, "").replace(/[^\p{L}\p{N}]/gu, "");
+          // 11/12/2026: "canal#trader" ligado no Real liga só aquela live; sem "#", o canal inteiro (execucao.canal_ligado)
+          const chaveCanal = (u) => ambLimpar(u).replace(/~\d+$/, "").replace(/[^\p{L}\p{N}#]/gu, "");
           const ligadosPorCtx = {};
           for (const [fc, lista] of Object.entries(ctl["canais:ligados"] ?? {}))
             if (Array.isArray(lista)) (ligadosPorCtx[ctxDe(fc)] ??= new Set()), lista.forEach((c) => ligadosPorCtx[ctxDe(fc)].add(chaveCanal(c)));
-          const ligado = (i) => { const l = ligadosPorCtx[ctxDe(i.fonte)]; return !!l && [i.item, i.nome, String(i.nome ?? "").split(" · ")[0]].some((n) => n && l.has(chaveCanal(String(n).split(":").pop()))); };
+          const ligado = (i) => { const l = ligadosPorCtx[ctxDe(i.fonte)]; return !!l && [i.item, i.nome, String(i.nome ?? "").split(" · ")[0]].some((n) => { if (!n) return false; const k = chaveCanal(String(n).split(":").pop()); return l.has(k) || l.has(k.split("#")[0]); }); };
           fontesR = fP; itensR = iP.filter(ligado); maquinasR = mP; fontesDoVps = true;
         } catch { /* sem o public, fica o que o real tem */ }
       }
@@ -2021,7 +2022,8 @@ const ESTADO_SINAL = {
 function sinaisDoCanal(e, f, i) {
   const chave = `ciclo:${f}${ctxLente === "bovespa" ? "@bovespa" : ""}`, canais = e.cicloSinais?.[chave]?.canais;
   if (!canais) return null;  // a fonte ainda não publicou (código antigo ou sem leitura desde o reinício)
-  return canais[String(i.item ?? "").toLowerCase()] ?? [];
+  // 11/12/2026: live com nome próprio ("canal#trader · título"): o ciclo é publicado pelo nome, o item pela vaga
+  return canais[String(i.item ?? "").toLowerCase()] ?? canais[String(i.nome ?? "").split(" · ")[0].toLowerCase()] ?? [];
 }
 // Selo de calibragem do detector de etiqueta "Sim." por canal (07/12/2026; scripts/calibrar_etiquetas.py grava
 // controle.roi:<fonte>:calibragem). Calibrado = 100% de acerto com amostras dos dois lados (com e sem operação).
@@ -2052,7 +2054,7 @@ function situacaoDe(i) {
 function categoriaDoItem(f, e, i) {
   const nomeCanal = String(i.detalhe ?? "").split(/[;·]/)[0];  // YouTube: "Nome do canal; N espectadores"
   // "canal~2" é a 2.ª live do mesmo canal: a categoria é a do canal
-  return categoriaDoCanal(f, e, String(i.item ?? "").replace(/~\d+$/, "")) ?? categoriaDoCanal(f, e, nomeCanal);
+  return categoriaDoCanal(f, e, String(i.item ?? "").replace(/[~#].*$/, "")) ?? categoriaDoCanal(f, e, nomeCanal);
 }
 // Leituras da IA × teto por hora (10/12/2026, pedido do Diogo: "estamos atingindo o limite de leituras por hora?").
 // O seguidor de máquinas do VPS publica a cada minuto `controle.ritmo:leituras` (assinatura.retrato_ritmo): leituras de
