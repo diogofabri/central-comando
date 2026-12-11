@@ -410,6 +410,7 @@ function fonteSupabase(cfg) {
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
                saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, ritmoLeituras: ctl["ritmo:leituras"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
+               calibragemPainel: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("calibragem:painel:")).map(([k, v]) => [k.slice(18), v])),  // calibragem.js (11/12/2026)
                auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados, estrategias, auditorTrava: ctl["auditor:trava"] ?? null,
                auditorEstado: { bovespa: ctl["auditor:bovespa:estado"] ?? null, forex: ctl["auditor:forex:estado"] ?? null },
                auditorControle: { bovespa: ctl["auditor:bovespa"] ?? null, forex: ctl["auditor:forex"] ?? null },
@@ -939,6 +940,7 @@ function rotaAtual() {
   }
   if (h.startsWith("#/estrategias")) return doMonitor({ tipo: "estrategias" });  // estrategias.js (29/11/2026)
   if (h.startsWith("#/auditoria")) return doMonitor({ tipo: "auditoria" });  // auditor das lives (auditoria.js, 24/11/2026)
+  if (h.startsWith("#/calibragem")) return doMonitor({ tipo: "calibragem" });  // calibragem.js (11/12/2026)
   if (h.startsWith("#/comandos")) return doMonitor({ tipo: "comandos", fonte: new URLSearchParams(h.split("?")[1] ?? "").get("f") ?? undefined });
   const an = h.match(/^#\/(consolidado|agentes|tiktok|youtube|sites|tradingview|telegram)(?:\/([^/?]+))?/);
   if (an) {
@@ -1147,7 +1149,7 @@ function htmlGrupoMonitor(rota, e) {
     ? fontesDoCtx().reduce((soma, f) => soma + sinaisVigentes(estado, f).filter((s) => !foraDaExecucao(s)).length, 0)
     : (estadoBruto?.monitorSinais ?? []).filter((s) => sinalAberto(s) && (ctxAtual === "todos" || ctxDe(s.fonte) === ctxAtual)).length;
   return `<div class="aba-grupo" data-menu="monitor"${menuMonitorAberto ? " data-aberto" : ""}>
-    <a class="aba" href="${hrefCtx(ctxAtual)}" ${["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias"].includes(rota.tipo) ? 'aria-current="page"' : ""} style="--cor:${cor("monitor")}"><i class="ponto"></i>Monitor${total ? `<span class="count">${total}</span>` : ""}</a>
+    <a class="aba" href="${hrefCtx(ctxAtual)}" ${["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem"].includes(rota.tipo) ? 'aria-current="page"' : ""} style="--cor:${cor("monitor")}"><i class="ponto"></i>Monitor${total ? `<span class="count">${total}</span>` : ""}</a>
     <button type="button" class="aba-seta" data-menu-seta aria-expanded="${menuMonitorAberto}" aria-controls="menu-monitor" aria-label="Fontes do monitor">${ico("chevron")}</button>
   </div>`;
 }
@@ -1166,6 +1168,7 @@ function htmlSubmenuMonitor(rota, e) {
     + `<li><a href="${hrefCtx(ctxM, CONSOLIDADO)}" ${rota.tipo === "analise" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Resultado</a></li>`
     + (CONTEXTOS[ctxM].termometro ? `<li><a href="${hrefCtx(ctxM, "termometro")}" ${rota.tipo === "termometro" ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Termômetro</a></li>` : "")
     + (typeof vistaAuditoria === "function" ? `<li><a href="${hrefCtx(ctxM, "auditoria")}" ${rota.tipo === "auditoria" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Auditoria</a></li>` : "")
+    + (typeof vistaCalibragem === "function" ? `<li><a href="${hrefCtx(ctxM, "calibragem")}" ${rota.tipo === "calibragem" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Calibragem</a></li>` : "")
     + (typeof vistaEstrategias === "function" ? `<li><a href="${hrefCtx(ctxM, "estrategias")}" ${rota.tipo === "estrategias" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Estratégias${(estadoBruto?.estrategias ?? []).some((x) => x.contexto === ctxM && x.situacao === "proposta") ? ` <span class="est-conta">${(estadoBruto.estrategias).filter((x) => x.contexto === ctxM && x.situacao === "proposta").length}</span>` : ""}</a></li>` : "")
     + `<li><a href="${hrefCtx(ctxM, "comandos")}" ${rota.tipo === "comandos" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Comandos</a></li>`;
   return `<ul class="submenu" id="menu-monitor" aria-label="Contexto e fontes do monitor"${menuMonitorAberto ? " data-aberto" : ""}>${seletor}${itens}</ul>`;
@@ -1173,7 +1176,7 @@ function htmlSubmenuMonitor(rota, e) {
 
 // Faixa do contexto: diz em qual mercado e corretora a tela está (as telas do Forex e da Bovespa são parecidas)
 function htmlFaixaContexto(rota) {
-  if (!["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias"].includes(rota.tipo)) return "";
+  if (!["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem"].includes(rota.tipo)) return "";
   if (rota.tipo === "comparar") return `<p class="ctx-faixa" data-ctx="todos"><b>Todos</b><span>Forex × Bovespa lado a lado · ${rota.visao === "efetiva" ? "ordens executadas" : "placar teórico"} · resultado em R</span></p>`;
   const c = CONTEXTOS[ctxLente];
   const texto = ctxLente === "forex" ? `dados Capital.com · execução ${corretoraExec()}` : c.corretora;
@@ -4606,7 +4609,7 @@ function render(forcar = true) {
   rotaRenderizada = chaveRota(rota);
   if (nova) { histFiltro = "padrao"; histLimite = HIST_PASSO; histOrdem = { col: null, dir: -1 }; histAtivo = ""; histLado = ""; histOrigem = ""; listasAbertas.clear(); }  // cada página abre o histórico do início
   // contexto da tela (lente) e do menu: nas telas do monitor os dois coincidem; nas outras o menu segue o último contexto escolhido
-  const doMonitor = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias"].includes(rota.tipo);
+  const doMonitor = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem"].includes(rota.tipo);
   ctxLente = rota.tipo === "comparar" ? "todos" : doMonitor ? rota.ctx : "forex";
   ctxAtual = doMonitor ? (rota.tipo === "comparar" ? "todos" : rota.ctx) : ctxLembrado;
   estado = ctxLente === "todos" ? estadoBruto : lente(estadoBruto, ctxLente);
@@ -4636,7 +4639,7 @@ function render(forcar = true) {
   let corpo = rota.tipo === "ambientes" && typeof vistaAmbientes === "function" ? vistaAmbientes()
     : ambAtual === "real" && doMonitor && estadoBruto.realIndisponivel && typeof vistaRealIndisponivel === "function" ? vistaRealIndisponivel()
     : rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
-    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta, rota.aba) : vistaGeral();
+    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "calibragem" && typeof vistaCalibragem === "function" ? vistaCalibragem(rota.ctx) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta, rota.aba) : vistaGeral();
   if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00 UTC)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
   if (typeof ambAvisoDaPagina === "function" && doMonitor) corpo = corpo.replace(/(<main[^>]*>)/, (m) => m + ambAvisoDaPagina(rota));
   const app = document.getElementById("app");
@@ -4652,7 +4655,7 @@ function render(forcar = true) {
   montarIndice(app, rota);
   restaurarMenu(focoMenu);
   abertos?.size && detalhesComChave(app).forEach(([d, k]) => { if (abertos.has(k)) d.open = abertos.get(k); });
-  document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
+  document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "calibragem" ? "Calibragem · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
   if (doMonitor || rota.tipo === "ambientes") document.title = `${rota.tipo === "ambientes" ? "DEMO × REAL" : ambAtual === "real" ? "REAL" : "DEMO"} · ${document.title}`;
   if (typeof ambAposRender === "function") ambAposRender(app);
   if (nova) {

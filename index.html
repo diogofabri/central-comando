@@ -1013,6 +1013,12 @@ details.multi[open] > summary .ico { transform: rotate(90deg); }
   .saude-serie { justify-self: start; }
 }
 
+/* Calibragem (#/<mercado>/calibragem, calibragem.js; 11/12/2026) */
+.cal-periodos { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.cal-tabela tr.cal-total td { border-top: 2px solid var(--linha, #ccc); font-weight: 600; }
+.cal-pontos { margin: 0; padding-left: 18px; }
+.cal-pontos > li { margin: 6px 0; }
+.cal-pontos ul { margin: 4px 0 0; padding-left: 18px; color: var(--tinta-2, inherit); }
 /* Estratégias (#/<mercado>/estrategias, estrategias.js; 29/11/2026) */
 .est-fontes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .est-fontes .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -1247,7 +1253,8 @@ details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
 <script src="saude.js?v=10"></script>
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
+<script src="calibragem.js?v=1"></script>
 <script src="ambiente.js?v=5"></script>
-<script src="app.js?v=199"></script>
+<script src="app.js?v=200"></script>
 </body>
 </html>
