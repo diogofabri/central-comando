@@ -65,6 +65,55 @@ function calTabela(p, ctx, calibrados) {
     <p class="aud-nota">Período anterior (${calData(p.anterior_de)}${p.anterior_de !== p.anterior_ate ? ` a ${calData(p.anterior_ate)}` : ""}): ${ant.ordens ?? 0} ordens, acerto ${calPct(calDiv(ant.ordens_ganhas, ant.ordens), 1)}, ${calDinheiro(ant.rs, ctx)}; ${ant.sinais ?? 0} sinais no placar; ${ant.leituras ?? 0} leituras, ${calPct(calDiv(ant.sem_stop, ant.leituras))} sem stop. Calibragem: ${esc(p.origem_calibragem ?? "—")}.</p>`;
 }
 
+// ---------- Auditoria × calibragem (13/12/2026, roteiro auditoria × calibragem, P1.5) ----------
+// Por canal: a lista calibrados e o selo de estável de cada live (critério do Diogo: 300+ amostras no histórico inteiro,
+// acerto ≥ 97%, até 2% das operações perdidas, nenhum início perdido), a medida do detector no período e o que o
+// auditor viu no vídeo (entrada tardia, atraso da leitura, atraso mediano das entradas medidas, atrasos causados pelo
+// filtro). O alerta "piorou"/"atenção" vale só para canal em calibrados e sempre vem escrito, nunca só pela cor.
+function calSelos(l) {
+  const vagas = Object.entries(l.vagas ?? {});
+  if (!vagas.length) return `<span class="muted">sem detector</span>`;
+  return vagas.map(([vaga, x]) => {
+    const selos = [x.na_lista ? htmlBadge("info", "na lista") : "", x.estavel ? htmlBadge("good", "estável") : ""].filter(Boolean).join(" ");
+    const medida = x.amostras ? `${calPct(x.acerto, 1)} · perde ${calPct(x.fn, 1)} · ${x.amostras} amostras` : "sem medida";
+    return `<div><b>${esc(vaga)}</b> ${selos}<div class="meta">${medida}${x.inicio_perdido ? ` · ${x.inicio_perdido} inícios perdidos` : ""}</div></div>`;
+  }).join("");
+}
+
+function calAlerta(a) {
+  if (a === "piorou") return htmlBadge("critical", "piorou");
+  if (a === "atencao") return htmlBadge("warning", "atenção");
+  return `<span class="muted">—</span>`;
+}
+
+function calCruzamento(p, ctx) {
+  const linhas = (p?.canais ?? []).filter((l) => l.auditoria || Object.keys(l.vagas ?? {}).length);
+  if (!linhas.length) return `<p class="vazio">Sem auditoria nem medida do detector neste período.</p>`;
+  const cob = p.cobertura;
+  const nota = cob ? `Auditados ${cob.auditados} de ${cob.pregoes} pregões do período.` : "Auditoria indisponível neste período.";
+  const qtd = (n, rs) => (n ? `${n}<div class="meta">${calDinheiro(rs, ctx)}</div>` : "0");
+  return `<p class="aud-nota">${nota} O atraso mediano conta só as entradas medidas no vídeo (desde 13/12/2026); "pelo filtro" = atrasos que o filtro de leitura causou.</p>
+    <div class="rolagem"><table class="tabela vira-lista cal-tabela">
+      <thead><tr><th scope="col" class="esq">Canal</th><th scope="col" class="esq">Lives: lista e estável (histórico inteiro)</th>
+        <th scope="col">Índice no período</th><th scope="col">Falhou</th><th scope="col">Operações auditadas</th>
+        <th scope="col">Entrada tardia</th><th scope="col">Atraso da leitura</th><th scope="col">Atraso mediano</th>
+        <th scope="col">Pelo filtro</th><th scope="col">Leitura errada</th><th scope="col">Alerta</th></tr></thead>
+      <tbody>${linhas.map((l) => {
+        const a = l.auditoria ?? {};
+        return `<tr><td class="esq" data-rot="Canal"><b>${esc(l.canal)}</b></td>
+          <td class="esq" data-rot="Lives">${calSelos(l)}</td>
+          <td data-rot="Índice">${calIndice(l.indice)}</td>
+          <td data-rot="Falhou">${l.cal ? `${l.cal.falhou} de ${l.cal.com}` : "—"}</td>
+          <td data-rot="Auditadas">${a.ops ? `${a.ops}<div class="meta">${a.dias} ${a.dias === 1 ? "dia" : "dias"}</div>` : "—"}</td>
+          <td data-rot="Entrada tardia">${a.ops ? qtd(a.entrada_tardia, a.entrada_rs) : "—"}</td>
+          <td data-rot="Atraso da leitura">${a.ops ? qtd(a.atraso_leitura, a.atraso_rs) : "—"}</td>
+          <td data-rot="Atraso mediano">${a.atraso_mediano_s != null ? `${a.atraso_mediano_s} s` : "—"}</td>
+          <td data-rot="Pelo filtro">${a.ops ? a.pelo_filtro : "—"}</td>
+          <td data-rot="Leitura errada">${a.ops ? a.leitura_errada : "—"}</td>
+          <td data-rot="Alerta">${calAlerta(l.alerta)}</td></tr>`;
+      }).join("")}</tbody></table></div>`;
+}
+
 function calPontos(p) {
   const com = (p?.canais ?? []).filter((l) => l.pontos?.length);
   if (!com.length) return `<p class="vazio">Nenhum canal passou dos limiares neste período.</p>`;
@@ -94,6 +143,10 @@ function vistaCalibragem(ctx) {
       ${abas}
       <p class="aud-nota">Filtro de leitura: <b>${esc(v.modo ?? "—")}</b>. Calibrados (o detector pode pular a leitura): ${lista}. Índice = amostras em que o detector acertou; "falhou" = operação na tela sem etiqueta achada; "erro" = etiqueta achada sem operação. Menos de ${v.limiares?.n_min ?? 20} ordens num canal não conclui nada. Publicado em ${new Date(v.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.</p>
       ${calTabela(p, ctx, calibrados)}
+    </section>
+    <section class="painel" aria-labelledby="h-cal-cruz">
+      <h2 id="h-cal-cruz">${ico("list")} Auditoria e detector</h2>
+      ${calCruzamento(p, ctx)}
     </section>
     <section class="painel" aria-labelledby="h-cal-pontos">
       <h2 id="h-cal-pontos">${ico("alert")} O que calibrar, por canal</h2>
