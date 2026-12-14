@@ -1132,6 +1132,13 @@ details.multi[open] > summary .ico { transform: rotate(90deg); }
 .canal-linha[hidden], .canais-fonte[hidden] { display: none; }
 .canal-info { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .canal-info b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+/* estrela de recomendação para a conta real (14/12/2026): dourada, com a palavra ao lado (a cor não é o único sinal) */
+.estrela-rec { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 12px; font-weight: 600; color: #8a6a00; vertical-align: 1px; }
+.estrela-rec svg { width: 14px; height: 14px; stroke: #c9a227; stroke-width: 1.6; stroke-linejoin: round; }
+.estrela-rec.cheia svg { fill: #e0b52c; }
+.estrela-rec.vazada svg { fill: none; }
+:root[data-tema="escuro"] .estrela-rec { color: #e6c55a; }
+@media (prefers-color-scheme: dark) { :root:not([data-tema="claro"]) .estrela-rec { color: #e6c55a; } }
 .canal-info .meta { font-size: 12px; display: block; }
 .canal-linha[data-ligado="true"] .canal-info b { font-weight: 700; }
 .canal-linha .badge { flex: none; }
@@ -1254,7 +1261,7 @@ details.como-ler > p { margin-top: 4px; max-width: 75ch; text-wrap: pretty; }
 <script src="auditoria.js?v=13"></script>
 <script src="estrategias.js?v=4"></script>
 <script src="calibragem.js?v=2"></script>
-<script src="ambiente.js?v=7"></script>
+<script src="ambiente.js?v=8"></script>
 <script src="app.js?v=204"></script>
 </body>
 </html>

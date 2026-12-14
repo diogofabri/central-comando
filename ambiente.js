@@ -131,6 +131,7 @@ function ambCatalogo(demo, real, ctx) {
       if (!i) continue;
       const m = o.moeda ?? "?", d = (i.din[qual][m] ??= { n: 0, v: 0 });
       d.n += 1; d.v += Number(o.resultado);
+      if (qual === "demo" && o.fechado_em) (i.opsDemo ??= []).push([o.fechado_em, Number(o.resultado)]);
     }
   }
   // canal já ligado no Real que o Demo não tem no placar de 30 dias: aparece do mesmo jeito (e pode ser desligado)
@@ -138,8 +139,41 @@ function ambCatalogo(demo, real, ctx) {
     if (ctxDe(fonteCtx) !== ctx || !Array.isArray(lista)) continue;
     for (const c of lista) if (![...mapa.values()].some((i) => i.pagina === baseDe(fonteCtx) && i.chave === ambLimpar(c))) item(baseDe(fonteCtx), c);
   }
+  for (const i of mapa.values()) i.rec = ambRecomendacao(i.opsDemo ?? []);
   return [...mapa.values()];
 }
+
+// ---------- Recomendação para a conta real (14/12/2026, pedido do Diogo) ----------
+// O mesmo critério do relatório diário dos canais (05-monitor-lives/monitor_lives/relatorio_canais.py; mudou lá, muda
+// aqui), calculado na tela com as ordens fechadas da conta demo em 30 dias: APTO = 30+ ordens, lucro nas duas metades,
+// fator de lucro ≥ 1,3, mais da metade dos dias no positivo, últimos 7 dias sem prejuízo e t ≥ 2 (estrela dourada
+// cheia, "recomendado"); CANDIDATO = o mesmo com 8+ ordens e t ≥ 1 (estrela dourada vazada, "potencial"). Só informa:
+// ligar continua sendo do Diogo, e a demo não prova resultado em dinheiro real.
+const REC = { minApto: 30, minCand: 8, pf: 1.3, tApto: 2, tCand: 1 };
+function ambRecomendacao(ops) {
+  const lista = [...ops].sort((a, b) => String(a[0]).localeCompare(String(b[0]))), r = lista.map(([, v]) => v), n = r.length;
+  if (n < REC.minCand) return { nivel: null, n };
+  const soma = r.reduce((s, x) => s + x, 0), ganhos = r.filter((x) => x > 0).reduce((s, x) => s + x, 0);
+  const perdas = -r.filter((x) => x < 0).reduce((s, x) => s + x, 0), pf = perdas ? ganhos / perdas : ganhos ? 99 : 0;
+  const porDia = {};
+  for (const [quando, v] of lista) porDia[String(quando).slice(0, 10)] = (porDia[String(quando).slice(0, 10)] ?? 0) + v;
+  const dias = Object.keys(porDia).length, positivos = Object.values(porDia).filter((v) => v > 0).length;
+  const meio = Math.floor(n / 2), m1 = r.slice(0, meio).reduce((s, x) => s + x, 0), m2 = r.slice(meio).reduce((s, x) => s + x, 0);
+  const corte7 = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const ult7 = lista.filter(([q]) => String(q).slice(0, 10) >= corte7).reduce((s, [, v]) => s + v, 0);
+  const media = soma / n, desvio = Math.sqrt(r.reduce((s, x) => s + (x - media) ** 2, 0) / n);
+  const tt = n > 1 && desvio ? media / (desvio / Math.sqrt(n)) : 0;
+  const m = { n, soma, pf, tt, m1, m2, dias, positivos, ult7 };
+  if (soma < 0) return { nivel: null, ...m };
+  const resto = m1 > 0 && m2 > 0 && pf >= REC.pf && positivos * 2 > dias && ult7 >= 0;
+  return { nivel: resto && n >= REC.minApto && tt >= REC.tApto ? "apto" : resto && tt >= REC.tCand ? "candidato" : null, ...m };
+}
+const ambEstrela = (rec) => {
+  if (!rec?.nivel) return "";
+  const apto = rec.nivel === "apto", num = (x) => x.toFixed(2).replace(".", ",");
+  const dica = `${apto ? "Recomendado para o Real" : "Potencial para o Real"}: ${rec.n} ordens na demo, fator de lucro ${num(rec.pf)}, t ${num(rec.tt)}, ${rec.positivos} de ${rec.dias} dias no positivo, lucro nas duas metades e últimos 7 dias sem prejuízo`;
+  return ` <span class="estrela-rec ${apto ? "cheia" : "vazada"}" title="${esc(dica)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>${apto ? "recomendado" : "potencial"}</span>`;
+};
 // "· ordens demo: +R$ 692,00 em 54": soma do resultado das ordens fechadas, por moeda da conta
 const ambDinTxt = (rot, porMoeda) => Object.entries(porMoeda ?? {}).map(([m, d]) =>
   ` · ${rot}: <b class="${corV(d.v)}">${moedaConta(m)(d.v)}</b> em ${d.n}`).join("");
@@ -158,7 +192,10 @@ const ambTemRegra = (real, ctx, i) => (real?.estrategias ?? []).some((x) => x.co
 // Critério: o R$ das ordens fechadas na conta demo em 30 dias (o que de fato entrou na conta); canal sem ordens vem
 // depois de todos os que têm, pelo R teórico; empate pelo número de operações e pelo nome.
 const ambDinDemo = (i) => { const v = Object.values(i.din?.demo ?? {}); return v.length ? v.reduce((s, d) => s + d.v, 0) : null; };
+const ambPesoRec = (i) => (i.rec?.nivel === "apto" ? 2 : i.rec?.nivel === "candidato" ? 1 : 0);
 function ambOrdemRecomendada(a, b) {
+  const pr = ambPesoRec(b) - ambPesoRec(a);
+  if (pr) return pr;
   const da = ambDinDemo(a), db = ambDinDemo(b);
   if ((da == null) !== (db == null)) return da == null ? 1 : -1;
   if (da != null && da !== db) return db - da;
@@ -178,7 +215,7 @@ function htmlCanaisLigados(ctx) {
     const [cls, txt, ic] = lig ? ambEstadoNoPc(real, ctx, i, pc) : ["", "", ""];
     const acao = `${lig ? "Desligar" : "Ligar"} ${i.nome} na conta real`;
     return `<li class="canal-linha" data-nome="${esc(i.chave)}" data-ligado="${lig}">
-      <div class="canal-info"><b>${esc(i.nome)}</b><span class="meta">${demoTxt}${ambTemRegra(real, ctx, i) ? " · regra de leitura promovida" : ""}</span></div>
+      <div class="canal-info"><b>${esc(i.nome)}${ambEstrela(i.rec)}</b><span class="meta">${demoTxt}${ambTemRegra(real, ctx, i) ? " · regra de leitura promovida" : ""}</span></div>
       ${lig ? htmlBadge(cls, txt, ic) : ""}
       <button type="button" class="interruptor" role="switch" aria-checked="${lig}" aria-label="${esc(acao)}" title="${esc(acao)}"
         data-amb-acao="canal" data-fonte="${esc(fonteCtx)}" data-canal="${esc(i.chave)}" data-nome="${esc(i.nome)}" data-ctx="${ctx}" data-ligar="${!lig}"><i aria-hidden="true"></i><span>${lig ? "ligado" : "desligado"}</span></button>
@@ -194,7 +231,7 @@ function htmlCanaisLigados(ctx) {
     ? `<p class="amb-desfazer" role="status">${ico("check")}<span>${ambDesfazer.n} ${ambDesfazer.n === 1 ? "canal desligado" : "canais desligados"}.</span><button type="button" class="btn pequeno" data-amb-acao="desfazer">Desfazer</button></p>` : "";
   return `<section class="painel canais-real" aria-labelledby="h-amb-canais">
     <h2 id="h-amb-canais">${ico("power")} Canais ligados na conta real · ${esc(CONTEXTOS[ctx].nome)}</h2>
-    <p class="meta">Ordem: do canal com o melhor resultado em R$ nas ordens da conta demo (30 dias) para o pior; sem ordens, pelo R teórico. Um interruptor por canal. Ligado, o PC abre a live, analisa e envia as ordens para a conta real (${esc(AMB_CONTAS[ctx])}). Desligado, o canal não é lido nem operado neste ambiente. A mudança vale em até 1 minuto${pc.vivo ? "" : ", ou quando o PC voltar"}.</p>
+    <p class="meta">Ordem: primeiro os recomendados (estrela cheia) e os de potencial (estrela vazada), depois do melhor resultado em R$ nas ordens da conta demo (30 dias) para o pior; sem ordens, pelo R teórico. Recomendado: 30+ ordens na demo, lucro nas duas metades, fator de lucro ≥ 1,3, mais da metade dos dias no positivo, últimos 7 dias sem prejuízo e t ≥ 2; potencial: o mesmo com 8+ ordens e t ≥ 1. A estrela só informa: ligar continua sendo escolha sua. Um interruptor por canal. Ligado, o PC abre a live, analisa e envia as ordens para a conta real (${esc(AMB_CONTAS[ctx])}). Desligado, o canal não é lido nem operado neste ambiente. A mudança vale em até 1 minuto${pc.vivo ? "" : ", ou quando o PC voltar"}.</p>
     ${desfazer}
     <div class="canais-barra">
       <label class="canais-busca"><span>Buscar canal</span><input type="search" id="amb-busca" value="${esc(ambBusca)}" autocomplete="off" spellcheck="false"></label>
