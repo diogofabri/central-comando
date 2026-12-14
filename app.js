@@ -442,6 +442,7 @@ function fonteSupabase(cfg) {
                roiYoutube: { forex: ctl["roi:youtube"] ?? null, bovespa: ctl["roi:youtube@bovespa"] ?? null },
                // segmento do Forex (30/11/2026): controle.segmento:forex = default | nasdaq | todos (lives e ordens)
                segmentoForex: ["default", "nasdaq"].includes(ctl["segmento:forex"]) ? ctl["segmento:forex"] : "todos",
+               economico: { forex: ctl["economico:forex"] === true, bovespa: ctl["economico:bovespa"] === true },
                modeloLeitura: ["hy4", "nemotron"].includes(ctl["modelo_leitura"]) ? ctl["modelo_leitura"] : "sonnet",
                modoCustos: ctl["modo_custos"] === "no_money" ? "no_money" : "standard",  // sem registro = standard (29/11/2026)
                // sala de análise pelo Zoom (22/11/2026): só `true` liga; o monitor publica o que fez por último
@@ -515,6 +516,7 @@ function fonteSupabase(cfg) {
     comandarLeituraYoutube: (modo) => sb.from("controle").upsert({ chave: "leitura:youtube", valor: modo }).then(ok),
     comandarCaptura: (fonteYt, modo) => sb.from("controle").upsert({ chave: `captura:${fonteYt}`, valor: { modo, em: new Date().toISOString() } }).then(ok),
     comandarRoi: (fonteYt, valor) => sb.from("controle").upsert({ chave: `roi:${fonteYt}`, valor }).then(ok),
+    comandarEconomico: (ctx, ligado) => sb.from("controle").upsert({ chave: `economico:${ctx}`, valor: ligado }).then(ok),
     comandarSegmentoForex: (modo) => sb.from("controle").upsert({ chave: "segmento:forex", valor: modo }).then(ok),
     comandarModeloLeitura: (modo) => sb.from("controle").upsert({ chave: "modelo_leitura", valor: modo }).then(ok),
     // Saúde dos modelos (27/11/2026): pedido manual de teste; o seguidor lê `modelos:teste` a cada minuto e publica
@@ -2319,10 +2321,13 @@ function saudeFonte(f, e) {
   const fimDeSemana = !!info && !info.ligado && /^fim de semana/.test(info.resumo ?? "");
   // Bovespa (16/11/2026): fora do pregão da B3 a fonte para sozinha e volta na abertura; é esperado, não "pausado"
   const foraDoPregao = !!info && !info.ligado && /fora do pregão/.test(info.resumo ?? "");
+  // Modo Econômico (14/12/2026): Forex parado fora das sessões de Londres e Nova York; esperado, não "pausado"
+  const economico = !!info && !info.ligado && /^Modo Econômico/.test(info.resumo ?? "");
   const status = !info ? (e.contexto && e.contexto !== "forex" ? { t: "ainda não configurada", nivel: "inativa" } : { t: "sem dados", nivel: "atencao" })
     : atraso > 3 ? { t: periodica ? `rodada atrasada ${duracao(info.proxima_execucao)}` : `sem sinal há ${duracao(info.atualizado_em)}`, nivel: "parada" }
     : desligado ? { t: "desligado", nivel: "inativa" } : fimDeSemana ? { t: "fim de semana", nivel: "inativa" }
     : foraDoPregao ? { t: "fora do pregão", nivel: "inativa" }
+    : economico ? { t: "modo econômico", nivel: "inativa" }
     : info.ligado ? { t: "no ar", nivel: "ok" } : { t: "pausado", nivel: "parada" };
   // no ar, mas com algo a resolver: vira "atenção" e diz o quê
   const motivos = [];
@@ -4067,6 +4072,21 @@ function botaoFonte(f, e) {
   const { querLigado } = saudeFonte(f, e);
   return `<button class="btn pequeno ${querLigado ? "" : "primario"}" data-acao="monitor" data-fontes="${f}" data-ligar="${!querLigado}" aria-label="${querLigado ? "Desligar" : "Ligar"} ${esc(FONTES[f])}">${ico(querLigado ? "power" : "play")}${querLigado ? "Desligar" : "Ligar"}</button>`;
 }
+// Modo Econômico (14/12/2026, pedido do Diogo): por mercado, poupa a assinatura do Claude deixando as lives ligadas só
+// nas horas que interessam. Forex: sessões de Londres e Nova York (08:00–17:00 em cada cidade, seg a sex); Bovespa: só o
+// pregão, sem a meia hora antes da abertura. Grava controle.economico:<mercado>; o monitor relê em ~1 min, sem reiniciar.
+const TEXTO_ECONOMICO = {
+  forex: "As lives do Forex (TikTok e YouTube) só rodam nas sessões de Londres e Nova York: 08:00 em Londres até 17:00 em Nova York, de segunda a sexta (hoje, 08:00–22:00 de Lisboa). Fora disso param como no fim de semana; os sinais já abertos continuam sendo conferidos.",
+  bovespa: "As lives da Bovespa só rodam no horário do pregão, da abertura ao fecho, sem a meia hora antes da abertura que o modo normal usa para as lives de pré-abertura.",
+};
+function htmlEconomico(e) {
+  if (!TEXTO_ECONOMICO[ctxLente]) return "";
+  const ligado = e.economico?.[ctxLente] === true;
+  return `<div class="bloco"><h2>Modo Econômico</h2><p class="meta">${TEXTO_ECONOMICO[ctxLente]}</p>
+    <span class="segmentado" role="group" aria-label="Modo Econômico">${[[false, "Normal"], [true, "Econômico"]].map(([v, rot]) =>
+      `<button type="button" data-acao="economico" data-ligar="${v}" aria-pressed="${v === ligado}">${rot}</button>`).join("")}</span></div>`;
+}
+
 function vistaComandos(foco) {
   if (ambAtual === "real" && typeof vistaComandosReal === "function") return vistaComandosReal();
   const e = estado, fx = ctxLente === "forex", temExec = CONTEXTOS[ctxLente]?.execucao ?? true;
@@ -4114,7 +4134,7 @@ function vistaComandos(foco) {
       </div>
     </div>
     ${typeof htmlEstDecisoes === "function" ? htmlEstDecisoes(ctxLente) : ""}
-    ${blocoFontes}<div class="bloco"><h2>Modo de custos</h2><p class="meta">Standard usa Claude; No Money troca a leitura para Hy4, desliga a confirmação e o auditor.</p>${htmlModoCustos(e)}</div><div class="bloco"><h2>Leitura dos prints</h2><p class="meta">Troca o modelo usado na leitura das imagens (só este processo). O Sonnet continua na confirmação e nos agentes.</p>${htmlModeloLeitura(e)}</div>${blocoLeitura}${blocoExec}${blocoAgentes}${blocoMaquina}${htmlHistoricoComandos(80)}
+    ${blocoFontes}${htmlEconomico(e)}<div class="bloco"><h2>Modo de custos</h2><p class="meta">Standard usa Claude; No Money troca a leitura para Hy4, desliga a confirmação e o auditor.</p>${htmlModoCustos(e)}</div><div class="bloco"><h2>Leitura dos prints</h2><p class="meta">Troca o modelo usado na leitura das imagens (só este processo). O Sonnet continua na confirmação e nos agentes.</p>${htmlModeloLeitura(e)}</div>${blocoLeitura}${blocoExec}${blocoAgentes}${blocoMaquina}${htmlHistoricoComandos(80)}
   </main>`;
 }
 
@@ -4942,6 +4962,13 @@ document.addEventListener("click", (ev) => {
     if (ligar && !confirm("Ligar o monitor da sala do Zoom? Nos horários da sala (seg a sex 09:15–11:15 e seg a qui a partir das 20:00, Brasília) o Chrome do monitor entra com a sua conta e guarda um print a cada 30 s, só no VPS. O seu nome aparece na lista de participantes, e você pode não conseguir entrar ao mesmo tempo com o mesmo link.")) return;
     b.disabled = true; b.classList.add("ocupado");
     return agir(() => fonte.comandarZoom(ligar), { texto: `Sala do Zoom ${ligar ? "ligada" : "desligada"}` });
+  }
+  if (acao === "economico") {
+    const ligar = b.dataset.ligar === "true", nome = CONTEXTOS[ctxLente]?.nome ?? ctxLente;
+    if (!TEXTO_ECONOMICO[ctxLente] || ligar === (estado.economico?.[ctxLente] === true)) return;
+    if (!confirm(ligar ? `Ligar o Modo Econômico no ${nome}? ${TEXTO_ECONOMICO[ctxLente]}` : `Voltar o ${nome} ao modo Normal? As lives voltam a rodar no horário de sempre.`)) return;
+    b.disabled = true; b.classList.add("ocupado");
+    return agir(() => fonte.comandarEconomico(ctxLente, ligar), { texto: `${nome}: Modo ${ligar ? "Econômico" : "Normal"}`, fonte: "youtube" });
   }
   if (acao === "segmento-forex") {
     const modo = b.dataset.modo;
