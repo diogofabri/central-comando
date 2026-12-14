@@ -124,7 +124,8 @@ function ambCatalogo(demo, real, ctx) {
   const corretoras = new Set((CORRETORAS_CTX[ctx] ?? []).map(([, n]) => n));
   for (const [qual, est] of [["demo", demo], ["real", real]]) {
     for (const o of est?.monitorOrdens ?? []) {
-      if (o.status !== "fechada" || !corretoras.has(o.corretora) || !Number.isFinite(Number(o.resultado))) continue;
+      // sem moeda (ordem de 0,00 sem negócio registrado) não entra: viraria "? 0,00" e misturaria moedas
+      if (o.status !== "fechada" || !o.moeda || !corretoras.has(o.corretora) || !Number.isFinite(Number(o.resultado))) continue;
       const nomeO = String(o.unidade ?? "");
       const pagina = ctx === "forex" && (o.pagina === "tiktok" || o.pagina === "youtube") ? (plataformaDoCanal(nomeO) ?? o.pagina) : o.pagina;
       const i = item(pagina, nomeO);
