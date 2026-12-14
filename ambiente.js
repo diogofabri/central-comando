@@ -101,7 +101,7 @@ function ambCatalogo(demo, real, ctx) {
     const chave = ambLimpar(nome);
     if (!chave || chave === "consenso" || !FONTES[pagina]) return null;
     const k = `${pagina}|${chave}`;
-    if (!mapa.has(k)) mapa.set(k, { pagina, nome: String(nome), chave, n: 0, ganhos: 0, r: 0, temR: false });
+    if (!mapa.has(k)) mapa.set(k, { pagina, nome: String(nome), chave, n: 0, ganhos: 0, r: 0, temR: false, din: { demo: {}, real: {} } });
     return mapa.get(k);
   };
   for (const r of demo?.monitorResultados ?? []) {
@@ -113,10 +113,25 @@ function ambCatalogo(demo, real, ctx) {
     vistos.add(dup);
     const pagina = ctx === "forex" && (base === "tiktok" || base === "youtube") ? (plataformaDoCanal(nome) ?? base) : base;
     const i = item(pagina, nome);
-    if (!i || (r.status !== "alvo" && r.status !== "stop")) continue;
+    // 14/12/2026: o sinal vencido por tempo (expirado) que tem R medido também conta; antes só alvo e stop entravam
     const v = rDoResultado(r);
-    i.n += 1; i.ganhos += r.status === "alvo" ? 1 : 0;
+    if (!i || !(r.status === "alvo" || r.status === "stop" || (r.status === "expirado" && v != null && Number.isFinite(v)))) continue;
+    i.n += 1; i.ganhos += r.status === "alvo" || (r.status === "expirado" && v > 0) ? 1 : 0;
     if (v != null && Number.isFinite(v)) { i.r += v; i.temR = true; }
+  }
+  // dinheiro por canal (14/12/2026, pedido do Diogo): ordens fechadas na corretora do mercado nos últimos 30 dias,
+  // da conta demo (schema public) e da conta real (schema real), na moeda de cada conta
+  const corretoras = new Set((CORRETORAS_CTX[ctx] ?? []).map(([, n]) => n));
+  for (const [qual, est] of [["demo", demo], ["real", real]]) {
+    for (const o of est?.monitorOrdens ?? []) {
+      if (o.status !== "fechada" || !corretoras.has(o.corretora) || !Number.isFinite(Number(o.resultado))) continue;
+      const nomeO = String(o.unidade ?? "");
+      const pagina = ctx === "forex" && (o.pagina === "tiktok" || o.pagina === "youtube") ? (plataformaDoCanal(nomeO) ?? o.pagina) : o.pagina;
+      const i = item(pagina, nomeO);
+      if (!i) continue;
+      const m = o.moeda ?? "?", d = (i.din[qual][m] ??= { n: 0, v: 0 });
+      d.n += 1; d.v += Number(o.resultado);
+    }
   }
   // canal já ligado no Real que o Demo não tem no placar de 30 dias: aparece do mesmo jeito (e pode ser desligado)
   for (const [fonteCtx, lista] of Object.entries(real?.canaisLigados ?? {})) {
@@ -125,6 +140,9 @@ function ambCatalogo(demo, real, ctx) {
   }
   return [...mapa.values()];
 }
+// "· ordens demo: +R$ 692,00 em 54": soma do resultado das ordens fechadas, por moeda da conta
+const ambDinTxt = (rot, porMoeda) => Object.entries(porMoeda ?? {}).map(([m, d]) =>
+  ` · ${rot}: <b class="${corV(d.v)}">${moedaConta(m)(d.v)}</b> em ${d.n}`).join("");
 const ambLigado = (real, ctx, pagina, chave) => (real?.canaisLigados?.[`${pagina}${sufixoDe(ctx)}`] ?? []).some((c) => ambLimpar(c) === chave);
 // estado do canal no PC: a live aberta, esperando a live ou esperando o próprio PC
 function ambEstadoNoPc(real, ctx, i, pc) {
@@ -144,7 +162,8 @@ function htmlCanaisLigados(ctx) {
   const total = cat.filter((i) => ambLigado(real, ctx, i.pagina, i.chave)).length;
   const linha = (i) => {
     const lig = ambLigado(real, ctx, i.pagina, i.chave), fonteCtx = `${i.pagina}${sufixoDe(ctx)}`;
-    const demoTxt = i.n ? `Demo 30 dias: <b class="${corV(i.temR ? i.r : null)}">${i.temR ? fmtR(i.r) : "—"}</b> · ${Math.round((100 * i.ganhos) / i.n)}% em ${i.n}${i.n < 10 ? " (amostra pequena)" : ""}` : "sem sinal decidido no Demo em 30 dias";
+    const demoTxt = (i.n ? `Demo 30 dias: <b class="${corV(i.temR ? i.r : null)}">${i.temR ? fmtR(i.r) : "—"}</b> · ${Math.round((100 * i.ganhos) / i.n)}% em ${i.n}${i.n < 10 ? " (amostra pequena)" : ""}` : "sem sinal decidido no Demo em 30 dias")
+      + ambDinTxt("ordens demo", i.din.demo) + ambDinTxt("conta real", i.din.real);
     const [cls, txt, ic] = lig ? ambEstadoNoPc(real, ctx, i, pc) : ["", "", ""];
     const acao = `${lig ? "Desligar" : "Ligar"} ${i.nome} na conta real`;
     return `<li class="canal-linha" data-nome="${esc(i.chave)}" data-ligado="${lig}">
