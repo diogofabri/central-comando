@@ -406,7 +406,7 @@ function fonteSupabase(cfg) {
                ambiente: amb, canaisLigados: ctl["canais:ligados"] && typeof ctl["canais:ligados"] === "object" ? ctl["canais:ligados"] : {},
                lotesReal: ctl["execucao:lotes"] && typeof ctl["execucao:lotes"] === "object" ? ctl["execucao:lotes"] : {},
                projetos, pendentes, resolvidas, instrucoes, eventos, taxa: cambio[0]?.brl ?? 5, pausado: ctl.pausa === true,
-               painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes: fontesR, monitorItens: itensR, monitorSinais, monitorResultados,
+               painel: ctl.painel ?? null, kpis, lancamentos, monitorFontes: fontesR, monitorItens: itensR, monitorSinais: semVagas(monitorSinais), monitorResultados: semVagas(monitorResultados),
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
                saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, ritmoLeituras: ctl["ritmo:leituras"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
@@ -421,7 +421,7 @@ function fonteSupabase(cfg) {
                categorias: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("categorias:")).map(([k, v]) => [k.slice(11), v?.nomes ?? {}])),
                // canais e lives de Futuros e Minis publicados pelo monitor (30/11/2026): {youtube: {handle: "futuros"}, tiktok: …}
                segmentosCanais: { youtube: ctl["segmentos:youtube"]?.canais ?? {}, tiktok: ctl["segmentos:tiktok"]?.canais ?? {} }, loginPedido: { youtube: ctl["login:youtube:pedido"] === true },
-               consensoLigado: ctl["consenso:modo"] === true, monitorOrdens, monitorMaquinas: maquinasR, execucao: execucaoDoControle(ctl),
+               consensoLigado: ctl["consenso:modo"] === true, monitorOrdens: semVagas(monitorOrdens), monitorMaquinas: maquinasR, execucao: execucaoDoControle(ctl),
                execucaoBovespa: execucaoDoControle(ctl, "@bovespa"),
                // modo de cada máquina (controle.maquina:<nome>, gravado por `maquinas operar|leitura|aplicar`)
                maquinasModo: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("maquina:")).map(([k, v]) => [k.slice(8), v])),
@@ -3619,6 +3619,12 @@ function rDoResultado(r) {
   return risco ? Math.round((100 * Math.abs(alvo - entrada)) / risco) / 100 : null;
 }
 
+// Vaga da 2.ª, 3.ª live (14/12/2026, pedido do Diogo): "canal~2" é a aba, não a pessoa. Quando o título da live dá o
+// trader, o monitor publica "canal#trader"; quando não dá (CM Capital, Põe no Bolso, BEWOLF, robôs sem ativo no título),
+// a vaga ficava no nome e o mesmo canal aparecia em duas ou três linhas. Na tela a vaga se junta ao canal; o banco não muda.
+const tiraVaga = (s) => (typeof s === "string" && s.includes("~") ? s.replace(/~\d+(?![\w.])/g, "") : s);
+const semVagas = (linhas) => (Array.isArray(linhas) ? linhas.map((x) => (String(x.origem ?? "").includes("~") || String(x.unidade ?? "").includes("~")
+  ? { ...x, origem: tiraVaga(x.origem), unidade: tiraVaga(x.unidade) } : x)) : linhas);
 const nomeDaUnidadeBase = (origem) => (/^consenso/i.test(origem ?? "") ? "Consenso" : String(origem ?? "").replace(/^Sinal do canal /i, ""));
 const plataformaDoCanal = (nome) => (nome.startsWith("@") ? "tiktok" : nome.startsWith("▶") ? "youtube" : null);
 // o canal do YouTube aparece nos dois monitores; cada página fica com os canais da sua plataforma e com os consensos que o monitor dela avisou
