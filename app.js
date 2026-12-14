@@ -912,6 +912,9 @@ function demoAgentes(agora) {
 
 // Rotas do monitor levam o contexto no prefixo (#/bovespa/youtube, #/todos/comparar). Sem prefixo vale o último contexto
 // escolhido (lembrado no navegador), então os links antigos e os de dentro das telas seguem no contexto em que o Diogo está.
+// Conta das ordens na página da fonte (14/12/2026): na lente Real o schema `real` só tem ordens da conta real, então
+// "?m=clear" sem "&c=real" filtrava a conta demo e a página saía sem nenhuma operação. No Real, a conta é sempre a real.
+const contaDaRota = (q, m) => (ambAtual === "real" || q.get("c") === "real" || m === "real" ? "real" : "demo");
 function rotaAtual() {
   let h = location.hash;
   // ambiente (02/12/2026): #/real/… = Real; #/demo/… = Demo (o prefixo sai da URL); sem prefixo, o ambiente em uso.
@@ -938,7 +941,7 @@ function rotaAtual() {
   if (h.startsWith("#/historico")) {
     const q = new URLSearchParams(h.split("?")[1] ?? ""), m = q.get("m");
     // 08/12/2026: o Histórico virou a aba Operações do Resultado; o endereço antigo continua abrindo no lugar certo
-    return doMonitor({ tipo: "analise", fonte: "consolidado", id: undefined, modo: MODOS_VALIDOS.has(m) ? m : "padrao", conta: q.get("c") === "real" ? "real" : "demo", aba: "ops" });
+    return doMonitor({ tipo: "analise", fonte: "consolidado", id: undefined, modo: MODOS_VALIDOS.has(m) ? m : "padrao", conta: contaDaRota(q, m), aba: "ops" });
   }
   if (h.startsWith("#/estrategias")) return doMonitor({ tipo: "estrategias" });  // estrategias.js (29/11/2026)
   if (h.startsWith("#/auditoria")) return doMonitor({ tipo: "auditoria" });  // auditor das lives (auditoria.js, 24/11/2026)
@@ -948,7 +951,7 @@ function rotaAtual() {
   if (an) {
     const q = new URLSearchParams(h.split("?")[1] ?? ""), m = q.get("m");
     return doMonitor({ tipo: "analise", fonte: an[1], id: an[2] ? decodeURIComponent(an[2]) : undefined, modo: MODOS_VALIDOS.has(m) ? m : "padrao",
-      conta: q.get("c") === "real" || m === "real" ? "real" : "demo", aba: q.get("a") === "ops" ? "ops" : "" });
+      conta: contaDaRota(q, m), aba: q.get("a") === "ops" ? "ops" : "" });
   }
   return { tipo: "geral", ctx: "forex" };
 }
