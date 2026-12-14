@@ -154,6 +154,17 @@ function ambEstadoNoPc(real, ctx, i, pc) {
 const ambTemRegra = (real, ctx, i) => (real?.estrategias ?? []).some((x) => x.contexto === ctx && x.fonte === i.pagina && x.escopo === "item"
   && x.situacao === "vigente" && ambLimpar(x.item) === i.chave && x.evidencia?.leitura);
 
+// ordem da lista (14/12/2026, pedido do Diogo): do canal mais recomendado para entrar ao pior, ligado ou não.
+// Critério: o R$ das ordens fechadas na conta demo em 30 dias (o que de fato entrou na conta); canal sem ordens vem
+// depois de todos os que têm, pelo R teórico; empate pelo número de operações e pelo nome.
+const ambDinDemo = (i) => { const v = Object.values(i.din?.demo ?? {}); return v.length ? v.reduce((s, d) => s + d.v, 0) : null; };
+function ambOrdemRecomendada(a, b) {
+  const da = ambDinDemo(a), db = ambDinDemo(b);
+  if ((da == null) !== (db == null)) return da == null ? 1 : -1;
+  if (da != null && da !== db) return db - da;
+  const ra = a.temR ? a.r : -Infinity, rb = b.temR ? b.r : -Infinity;
+  return rb - ra || b.n - a.n || a.nome.localeCompare(b.nome, "pt-BR");
+}
 function htmlCanaisLigados(ctx) {
   const real = estadoBruto, demo = estadoOutroBruto;
   if (!ambOutroPronto()) return `<section class="painel"><h2>${ico("power")} Canais ligados na conta real</h2><p class="vazio" role="status">Carregando os canais do Demo…</p></section>`;
@@ -174,7 +185,7 @@ function htmlCanaisLigados(ctx) {
     </li>`;
   };
   const grupo = (f) => {
-    const itens = cat.filter((i) => i.pagina === f).sort((a, b) => ambLigado(real, ctx, b.pagina, b.chave) - ambLigado(real, ctx, a.pagina, a.chave) || b.n - a.n || a.nome.localeCompare(b.nome, "pt-BR"));
+    const itens = cat.filter((i) => i.pagina === f).sort(ambOrdemRecomendada);
     const lig = itens.filter((i) => ambLigado(real, ctx, i.pagina, i.chave)).length;
     return `<div class="canais-fonte" data-fonte="${f}"><h3>${esc(FONTES[f])} <span class="meta">${lig} de ${itens.length} ${lig === 1 ? "ligado" : "ligados"}</span></h3>
       <ul class="canais-lista">${itens.map(linha).join("")}</ul></div>`;
@@ -183,7 +194,7 @@ function htmlCanaisLigados(ctx) {
     ? `<p class="amb-desfazer" role="status">${ico("check")}<span>${ambDesfazer.n} ${ambDesfazer.n === 1 ? "canal desligado" : "canais desligados"}.</span><button type="button" class="btn pequeno" data-amb-acao="desfazer">Desfazer</button></p>` : "";
   return `<section class="painel canais-real" aria-labelledby="h-amb-canais">
     <h2 id="h-amb-canais">${ico("power")} Canais ligados na conta real · ${esc(CONTEXTOS[ctx].nome)}</h2>
-    <p class="meta">Um interruptor por canal. Ligado, o PC abre a live, analisa e envia as ordens para a conta real (${esc(AMB_CONTAS[ctx])}). Desligado, o canal não é lido nem operado neste ambiente. A mudança vale em até 1 minuto${pc.vivo ? "" : ", ou quando o PC voltar"}.</p>
+    <p class="meta">Ordem: do canal com o melhor resultado em R$ nas ordens da conta demo (30 dias) para o pior; sem ordens, pelo R teórico. Um interruptor por canal. Ligado, o PC abre a live, analisa e envia as ordens para a conta real (${esc(AMB_CONTAS[ctx])}). Desligado, o canal não é lido nem operado neste ambiente. A mudança vale em até 1 minuto${pc.vivo ? "" : ", ou quando o PC voltar"}.</p>
     ${desfazer}
     <div class="canais-barra">
       <label class="canais-busca"><span>Buscar canal</span><input type="search" id="amb-busca" value="${esc(ambBusca)}" autocomplete="off" spellcheck="false"></label>
