@@ -4085,7 +4085,7 @@ function botaoFonte(f, e) {
 // nas horas que interessam. Forex: sessões de Londres e Nova York (08:00–17:00 em cada cidade, seg a sex); Bovespa: só o
 // pregão, sem a meia hora antes da abertura. Grava controle.economico:<mercado>; o monitor relê em ~1 min, sem reiniciar.
 const TEXTO_ECONOMICO = {
-  forex: "As lives do Forex (TikTok e YouTube) só rodam nas sessões de Londres e Nova York: 08:00 em Londres até 17:00 em Nova York, de segunda a sexta (hoje, 08:00–22:00 de Lisboa). Fora disso param como no fim de semana; os sinais já abertos continuam sendo conferidos.",
+  forex: "Todas as fontes do Forex (TikTok, YouTube, Sites, Agentes, TradingView e Telegram) só rodam nas sessões de Londres e Nova York: 08:00 em Londres até 17:00 em Nova York, de segunda a sexta (hoje, 08:00–22:00 de Lisboa). Fora disso param como no fim de semana e os navegadores fecham; os sinais já abertos continuam sendo conferidos e as pontes seguem com as ordens.",
   bovespa: "As lives da Bovespa só rodam no horário do pregão, da abertura ao fecho, sem a meia hora antes da abertura que o modo normal usa para as lives de pré-abertura.",
 };
 function htmlEconomico(e) {
