@@ -27,7 +27,7 @@ const IND_DEMO = () => {
     item("Supertrend-GOLD-M5", "Supertrend + média 200", "GOLD", "M5", { regra: "ST 10/3 + média 200 | alvo 3.0R | o dia todo", ops: 830, wins: 266, liquido: 2509.88, fator: 1.28, ops90: 135, liquido90: 459.99, fator90: 1.37 }),
     item("Supertrend-SILVER-H1", "Supertrend + média 200", "SILVER", "H1", { regra: "ST 10/3 + média 200 | alvo 3.0R | 00 às 10 h", lado_config: 1, ops: 130, wins: 41, liquido: 1913.42, fator: 1.74, ops90: 4, liquido90: -255.63, fator90: 0 }),
     item("RompCanal-UsaTec-M5", "Rompimento do canal", "UsaTec", "M5", { regra: "Canal 20 | stop 2.0 ATR | alvo 2.0R | 01 às 09 h", ops: 990, wins: 377, liquido: 1398.55, fator: 1.3, ops90: 170, liquido90: 454.54, fator90: 1.37 }),
-    item("RompAbertura-GOLD-M5", "Rompimento da abertura", "GOLD", "M5", { regra: "Faixa 30 min | alvo sem (6 h) | stop outro lado", sem_alvo: true, ops: 351, wins: 145, liquido: 797.89, fator: 1.25, ops90: 60, liquido90: 98.13, fator90: 1.26 }),
+    item("RompAbertura-GOLD-M5", "Rompimento da abertura", "GOLD", "M5", { regra: "Faixa 30 min | alvo sem (6 h) | stop outro lado | na ordem, alvo de segurança a 12R", sem_alvo: false, ops: 351, wins: 145, liquido: 797.89, fator: 1.25, ops90: 60, liquido90: 98.13, fator90: 1.26 }),
     item("Macd-LCrude-H1", "MACD + média 200", "LCrude", "H1", { online: false, motivo: "indicador fora do gráfico ou terminal fechado", regra: "MACD 12/26/9 + média 200 | alvo 3.0R | 23 às 11 h", ops: 367, wins: 114, liquido: 627.14, fator: 1.35, ops90: 11, liquido90: 23.89, fator90: 1.3 }),
   ] };
 };
