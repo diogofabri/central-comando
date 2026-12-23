@@ -51,12 +51,22 @@ const indTom = (v) => (v > 0 ? "good" : v < 0 ? "critical" : "muted");
 const indViva = (o) => o.status === "aberta" || o.status === "pendente";
 const indConta = (o) => `${o.corretora ?? "corretora"} · ${o.modo === "real" ? "real" : "demo"}`;
 
+// Real e Demo isolados (23/12/2026, pedido do Diogo): cada conta tem os gráficos do próprio terminal. A lente Demo lista
+// os indicadores do MT5 da ActivTrades e a lente Real os do MT5 da Capital.com; o símbolo do gráfico diz de quem é
+// (espelho de monitor_lives/indicadores_corretoras.py: mudou lá, muda aqui).
+const IND_SIMBOLOS = { activtrades: ["GOLD", "SILVER", "LCrude", "UsaInd", "UsaTec"], capitalcom: ["XAUUSD", "XAGUSD", "CRUDEOIL", "US30", "US100"] };
+const indCorretoraLente = () => (ambAtual === "real" ? "capitalcom" : "activtrades");
+const indCorretoraDe = (unidade) => Object.keys(IND_SIMBOLOS).find((c) => IND_SIMBOLOS[c].includes(String(unidade ?? "").split("-")[1])) ?? null;
+
 function indDados() {
   const demo = !!fonte?.demo;
-  const v = estado?.indicadoresEstado ?? (demo ? IND_DEMO() : null);
+  const bruto = estado?.indicadoresEstado ?? (demo ? IND_DEMO() : null);
+  const daLente = (u) => indCorretoraDe(u) === indCorretoraLente();
+  // modo demonstração (sem login): os dados de exemplo valem nas duas lentes
+  const v = bruto && !demo ? { ...bruto, itens: (bruto.itens ?? []).filter((i) => daLente(i.unidade)) } : bruto;
   let ordens = (estado?.monitorOrdens ?? []).filter((o) => o.pagina === IND_FONTE);
   if (demo && !ordens.length) ordens = IND_DEMO_ORDENS();
-  const sinais = (estado?.monitorSinais ?? []).filter((s) => s.fonte === IND_FONTE && (typeof sinalAberto !== "function" || sinalAberto(s)));
+  const sinais = (estado?.monitorSinais ?? []).filter((s) => s.fonte === IND_FONTE && (demo || daLente(s.origem ?? s.item)) && (typeof sinalAberto !== "function" || sinalAberto(s)));
   return { v, ordens, sinais };
 }
 
@@ -110,6 +120,7 @@ function indLinha(i, ordens, sinais) {
 }
 
 function indLista(v, ordens, sinais) {
+  if (v && !v.itens?.length) return `<p class="vazio">Nenhum indicador nos gráficos do MT5 da ${ambAtual === "real" ? "Capital.com" : "ActivTrades"}. Cada conta lista só os indicadores do próprio terminal.</p>`;
   if (!v?.itens?.length) return `<p class="vazio">Nenhum retrato de indicador publicado ainda. O monitor dos indicadores (tarefa monitor-indicadores do VPS) publica a lista a cada minuto com o MT5 aberto.</p>`;
   const peso = (i) => (i.online ? 0 : 1);
   const itens = [...v.itens].sort((a, b) => peso(a) - peso(b) || String(a.simbolo).localeCompare(String(b.simbolo)) || String(a.unidade).localeCompare(String(b.unidade)));
@@ -190,7 +201,7 @@ function vistaIndicadores(ctx) {
     <div class="cabecalho-proj compacto" style="--cor:var(--monitor)">
       <div class="bloco">
         <h1><i class="ponto" aria-hidden="true"></i>Indicadores do MT5</h1>
-        <div class="meta"><span>${resumo}</span><span>Indicadores anexados aos gráficos do MT5 da ActivTrades (demo), com o teste que cada um mostra no próprio gráfico.</span></div>
+        <div class="meta"><span>${resumo}</span><span>Indicadores anexados aos gráficos do MT5 da ${real ? "Capital.com (conta real)" : "ActivTrades (conta demo)"}, com o teste que cada um mostra no próprio gráfico. Cada conta só executa os indicadores do próprio terminal.</span></div>
       </div>
     </div>
     ${velho ? `<section class="painel"><p class="aud-nota">${htmlBadge("warning", "lista parada", "alert")} A última publicação foi em ${indQuando(v.atualizado_em)}. Conferir a tarefa monitor-indicadores e o MT5 no VPS.</p></section>` : ""}
