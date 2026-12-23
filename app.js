@@ -11,12 +11,12 @@ const PROJETOS = {
   monitor:  { nome: "Monitor", longo: "Monitor de lives (uso pessoal)" },
 };
 const RENDA = ["servicos", "video", "produtos", "cafe", "tortas"];
-const FONTES = { tiktok: "TikTok", youtube: "YouTube", sites: "Sites", telegram: "Telegram", agentes: "Agentes", tradingview: "TradingView" };
+const FONTES = { tiktok: "TikTok", youtube: "YouTube", sites: "Sites", telegram: "Telegram", agentes: "Agentes", tradingview: "TradingView", indicadores: "Indicadores" };
 
 // ---------- contextos de mercado (12/11/2026): Forex, Bovespa e a visão Todos ----------
 // No banco, a fonte do contexto Bovespa é "<fonte>@bovespa" (migração 0012); sem sufixo é Forex. A coluna `contexto` é gerada.
 const CONTEXTOS = {
-  forex: { nome: "Forex", fontes: ["tiktok", "youtube", "sites", "telegram", "agentes", "tradingview"], termometro: true, execucao: true,
+  forex: { nome: "Forex", fontes: ["tiktok", "youtube", "sites", "telegram", "agentes", "tradingview", "indicadores"], termometro: true, execucao: true,
            corretora: "dados Capital.com · execução ActivTrades" },
   // execução na CLEAR (16/11/2026): botões Demo/Real próprios (controle.execucao@bovespa:*), WIN/WDO em day trade por
   // padrão com botão de swing por operação; ações em swing
@@ -91,7 +91,7 @@ function modoNoCtx(modo) {
   return corretoraDoModo(ativa) ? ativa : corretorasDoCtx()[0][0];
 }
 // fontes que não são contêiner: rodam na sessão do Claude Code a cada N min (monitor_fontes.proxima_execucao)
-const FONTES_PERIODICAS = new Set(["agentes", "tradingview", "telegram"]);  // rodadas pelo executor (sem live): contador até a próxima rodada
+const FONTES_PERIODICAS = new Set(["agentes", "tradingview", "telegram", "indicadores"]);  // rodadas pelo executor (sem live): contador até a próxima rodada
 // ordem na lista: o que está acontecendo agora primeiro
 // Estados em duas camadas (07/12/2026, rascunho v3 do Diogo): os nomes são os de
 // shared-monitor-resources/monitor_core/estados.py. Camada 1 = live do canal (TikTok e YouTube); camada 2 = sinal do
@@ -410,6 +410,7 @@ function fonteSupabase(cfg) {
                monitorComando: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("monitor:")).map(([k, v]) => [k.slice(8), v !== false])),
                agentesPainel: ctl["agentes:painel"] ?? null, selfLearning: ctl["agentes:self_learning"] !== false,
                saude: ctl["saude:painel"] ?? null, saudeEtapas: ctl["saude:etapas"] ?? null, saudeFolga: ctl["saude:folga"] ?? null, modelosSaude: ctl["modelos:saude"] ?? null, modelosTeste: ctl["modelos:teste"] ?? null, alertas: ctl["alertas:painel"] ?? null, ritmoLeituras: ctl["ritmo:leituras"] ?? null, reparoAgente: ctl["reparo:agente"] === true,
+               indicadoresEstado: ctl["indicadores:estado"] ?? null,  // indicadores.js (23/12/2026)
                calibragemPainel: Object.fromEntries(Object.entries(ctl).filter(([k]) => k.startsWith("calibragem:painel:")).map(([k, v]) => [k.slice(18), v])),  // calibragem.js (11/12/2026)
                auditorias, auditoriaCanalDia, melhorias, canaisPerfil, aprendizados, estrategias, auditorTrava: ctl["auditor:trava"] ?? null,
                auditorEstado: { bovespa: ctl["auditor:bovespa:estado"] ?? null, forex: ctl["auditor:forex:estado"] ?? null },
@@ -946,8 +947,10 @@ function rotaAtual() {
   if (h.startsWith("#/estrategias")) return doMonitor({ tipo: "estrategias" });  // estrategias.js (29/11/2026)
   if (h.startsWith("#/auditoria")) return doMonitor({ tipo: "auditoria" });  // auditor das lives (auditoria.js, 24/11/2026)
   if (h.startsWith("#/calibragem")) return doMonitor({ tipo: "calibragem" });  // calibragem.js (11/12/2026)
+  // indicadores.js (23/12/2026): a página dos indicadores do MT5; com ?m= ou /<unidade> abre a análise da fonte, como as outras
+  if (/^#\/indicadores\/?$/.test(h)) return doMonitor({ tipo: "indicadores" });
   if (h.startsWith("#/comandos")) return doMonitor({ tipo: "comandos", fonte: new URLSearchParams(h.split("?")[1] ?? "").get("f") ?? undefined });
-  const an = h.match(/^#\/(consolidado|agentes|tiktok|youtube|sites|tradingview|telegram)(?:\/([^/?]+))?/);
+  const an = h.match(/^#\/(consolidado|agentes|tiktok|youtube|sites|tradingview|telegram|indicadores)(?:\/([^/?]+))?/);
   if (an) {
     const q = new URLSearchParams(h.split("?")[1] ?? ""), m = q.get("m");
     return doMonitor({ tipo: "analise", fonte: an[1], id: an[2] ? decodeURIComponent(an[2]) : undefined, modo: MODOS_VALIDOS.has(m) ? m : "padrao",
@@ -1154,7 +1157,7 @@ function htmlGrupoMonitor(rota, e) {
     ? fontesDoCtx().reduce((soma, f) => soma + sinaisVigentes(estado, f).filter((s) => !foraDaExecucao(s)).length, 0)
     : (estadoBruto?.monitorSinais ?? []).filter((s) => sinalAberto(s) && (ctxAtual === "todos" || ctxDe(s.fonte) === ctxAtual)).length;
   return `<div class="aba-grupo" data-menu="monitor"${menuMonitorAberto ? " data-aberto" : ""}>
-    <a class="aba" href="${hrefCtx(ctxAtual)}" ${["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem"].includes(rota.tipo) ? 'aria-current="page"' : ""} style="--cor:${cor("monitor")}"><i class="ponto"></i>Monitor${total ? `<span class="count">${total}</span>` : ""}</a>
+    <a class="aba" href="${hrefCtx(ctxAtual)}" ${["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem", "indicadores"].includes(rota.tipo) ? 'aria-current="page"' : ""} style="--cor:${cor("monitor")}"><i class="ponto"></i>Monitor${total ? `<span class="count">${total}</span>` : ""}</a>
     <button type="button" class="aba-seta" data-menu-seta aria-expanded="${menuMonitorAberto}" aria-controls="menu-monitor" aria-label="Fontes do monitor">${ico("chevron")}</button>
   </div>`;
 }
@@ -1175,13 +1178,14 @@ function htmlSubmenuMonitor(rota, e) {
     + (typeof vistaAuditoria === "function" ? `<li><a href="${hrefCtx(ctxM, "auditoria")}" ${rota.tipo === "auditoria" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Auditoria</a></li>` : "")
     + (typeof vistaCalibragem === "function" ? `<li><a href="${hrefCtx(ctxM, "calibragem")}" ${rota.tipo === "calibragem" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Calibragem</a></li>` : "")
     + (typeof vistaEstrategias === "function" ? `<li><a href="${hrefCtx(ctxM, "estrategias")}" ${rota.tipo === "estrategias" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Estratégias${(estadoBruto?.estrategias ?? []).some((x) => x.contexto === ctxM && x.situacao === "proposta") ? ` <span class="est-conta">${(estadoBruto.estrategias).filter((x) => x.contexto === ctxM && x.situacao === "proposta").length}</span>` : ""}</a></li>` : "")
+    + (typeof vistaIndicadores === "function" && CONTEXTOS[ctxM].fontes.includes("indicadores") ? `<li><a href="${hrefCtx(ctxM, "indicadores")}" ${rota.tipo === "indicadores" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Indicadores</a></li>` : "")
     + `<li><a href="${hrefCtx(ctxM, "comandos")}" ${rota.tipo === "comandos" && rota.ctx === ctxM ? 'aria-current="page"' : ""}><i class="ponto" aria-hidden="true"></i>Comandos</a></li>`;
   return `<ul class="submenu" id="menu-monitor" aria-label="Contexto e fontes do monitor"${menuMonitorAberto ? " data-aberto" : ""}>${seletor}${itens}</ul>`;
 }
 
 // Faixa do contexto: diz em qual mercado e corretora a tela está (as telas do Forex e da Bovespa são parecidas)
 function htmlFaixaContexto(rota) {
-  if (!["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem"].includes(rota.tipo)) return "";
+  if (!["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem", "indicadores"].includes(rota.tipo)) return "";
   if (rota.tipo === "comparar") return `<p class="ctx-faixa" data-ctx="todos"><b>Todos</b><span>Forex × Bovespa lado a lado · ${rota.visao === "efetiva" ? "ordens executadas" : "placar teórico"} · resultado em R</span></p>`;
   const c = CONTEXTOS[ctxLente];
   const texto = ctxLente === "forex" ? `dados Capital.com · execução ${corretoraExec()}` : c.corretora;
@@ -1614,6 +1618,10 @@ const GRUPOS_FONTE = {
       { t: "Próximos de disparar", d: "setup se formando; o motor ainda não confirmou", f: (i) => i.estado === "PROXIMO_DO_GATILHO" },
       { t: "Sem dados", d: "sem velas novas; conferir o TradingView e o executor", f: (i) => i.estado === "SEM_DADOS" || i.estado === "ERRO" }] },
   // Layouts do TradingView (02/11/2026): um item por layout (porte com os parâmetros do layout, ou alerta criado à mão)
+  // Indicadores do MT5 (23/12/2026): um item por indicador anexado a um gráfico (indicadores_mt5.py)
+  indicadores: { titulo: "Indicadores do MT5", vazio: "Nenhum indicador lido ainda.", resto: "Aguardando sinal",
+    grupos: [ABERTO,
+      { t: "Fora do ar", d: "indicador fora do gráfico ou terminal do MT5 fechado", f: (i) => i.estado === "SEM_DADOS" || i.estado === "ERRO" }] },
   tradingview: { titulo: "Leitura dos layouts", vazio: "Nenhuma leitura ainda.", resto: "Sem sinal",
     grupos: [ABERTO,
       { t: "Aguardando alerta", d: "layout com script protegido: o alerta ainda não existe ou está parado no TradingView", f: (i) => /SEM ALERTA|parado no TradingView|não lidos/.test(i.detalhe ?? "") },
@@ -3412,7 +3420,7 @@ const htmlPeriodo = () => `<span class="segmentado" role="group" aria-label="Per
 let categoriaFiltro = "", categoriaAplicada = "";  // aplicada = a deste redesenho (só Consolidado e Histórico)
 // 08/12/2026: Agentes, Sites e Telegram saíram daqui: a fonte se escolhe no seletor Fonte da página (htmlFonteFiltro)
 const CATEGORIAS_FILTRO = [["", "Todos"], ["trader", "Live traders"], ["robo", "Robôs"]];
-const FILTRO_POR_FONTE = new Set(["agentes", "sites", "telegram"]);
+const FILTRO_POR_FONTE = new Set(["agentes", "sites", "telegram", "indicadores"]);
 const FONTES_DE_LIVE = new Set(["youtube", "tiktok"]);
 const naCategoria = (e, fonte, nome, cat) => !cat || (FILTRO_POR_FONTE.has(cat) ? fonte === cat
   : FONTES_DE_LIVE.has(fonte) && categoriaDoCanal(fonte, e, nome) === cat);
@@ -3550,10 +3558,11 @@ function htmlAgente(a, evo = null) {
 // Consolidado do mercado (16/11/2026, pedido do Diogo): a página de análise com cada FONTE do contexto como unidade e a aba
 // Todos com o mercado inteiro (Forex em US$ no lote 0,01, Bovespa em R$ por 1 minicontrato ou 100 ações; Demo e Real com as ordens).
 const CONSOLIDADO = "consolidado";
-const SUBSTANTIVO = { consolidado: ["fonte", "fontes"], agentes: ["agente", "agentes"], tiktok: ["canal", "canais"], youtube: ["canal", "canais"], sites: ["site", "sites"], tradingview: ["layout", "layouts"], telegram: ["canal", "canais"] };
+const SUBSTANTIVO = { consolidado: ["fonte", "fontes"], agentes: ["agente", "agentes"], tiktok: ["canal", "canais"], youtube: ["canal", "canais"], sites: ["site", "sites"], tradingview: ["layout", "layouts"], telegram: ["canal", "canais"], indicadores: ["indicador", "indicadores"] };
 const RESUMO_B3 = "Cada canal com o seu saldo teórico em R$ por 1 minicontrato (WIN R$ 0,20 e WDO R$ 10 por ponto [NV]) ou 100 ações, pelos sinais resolvidos nos últimos 30 dias. O resultado real das ordens fica na aba CLEAR. O consenso fica à parte. Uso pessoal: não é recomendação.";
 const RESUMO_ANALISE = {
   agentes: "Cada agente com o seu saldo teórico em US$ no lote 0,01, líquido de spread, pelos sinais resolvidos nos últimos 30 dias. Uso pessoal: não é recomendação.",
+  indicadores: "Cada indicador do MT5 (estratégia, ativo e tempo gráfico) com o seu saldo teórico em US$ no lote mínimo de 0,01, líquido de spread, pelos sinais que o monitor registrou nos últimos 30 dias. O teste completo de cada indicador, medido no gráfico, está na página Indicadores. Uso pessoal: não é recomendação.",
   tiktok: "Cada canal do TikTok com o seu saldo em US$ no lote mínimo de 0,01 (ouro: 1 oz por operação), líquido de spread. O stop vale −1 R e o alvo vale a distância até ele ÷ o risco. Soma os sinais já resolvidos nos últimos 30 dias; o consenso fica à parte. Uso pessoal: não é recomendação.",
   youtube: "Cada canal do YouTube com o seu saldo em US$ no lote mínimo de 0,01 (ouro: 1 oz por operação), líquido de spread. O stop vale −1 R e o alvo vale a distância até ele ÷ o risco. Soma os sinais já resolvidos nos últimos 30 dias; o consenso fica à parte. Uso pessoal: não é recomendação.",
   sites: "Cada site com o seu saldo em US$ no lote mínimo de 0,01 (forex: 1.000 unidades; cripto: 0,01 moeda), líquido do spread real da Capital.com. Quando o site só publica pips ou pontos, o resultado sai da entrada, do stop e do primeiro alvo (stop = −1 R). Soma os sinais resolvidos nos últimos 30 dias. Uso pessoal: não é recomendação.",
@@ -3630,7 +3639,7 @@ const plataformaDoCanal = (nome) => (nome.startsWith("@") ? "tiktok" : nome.star
 // o canal do YouTube aparece nos dois monitores; cada página fica com os canais da sua plataforma e com os consensos que o monitor dela avisou
 function pertenceAFonte(f, fonteDoItem, origem) {
   if (ctxLente !== "forex") return fonteDoItem === f;  // a lente já separou o contexto; a heurística de plataforma por canal é do Forex
-  if (COMO_SITES.has(f) || f === "tradingview" || f === "agentes") return fonteDoItem === f;
+  if (COMO_SITES.has(f) || f === "tradingview" || f === "agentes" || f === "indicadores") return fonteDoItem === f;
   if (fonteDoItem !== "tiktok" && fonteDoItem !== "youtube") return false;
   const nome = nomeDaUnidadeBase(origem);
   return nome === "Consenso" ? fonteDoItem === f : plataformaDoCanal(nome) === f;
@@ -3638,7 +3647,7 @@ function pertenceAFonte(f, fonteDoItem, origem) {
 
 function resultadosDaFonte(f, e) {
   const doMonitor = (e.monitorResultados ?? []).filter((r) => pertenceAFonte(f, r.fonte, r.origem));
-  if (COMO_SITES.has(f) || f === "tradingview" || f === "agentes") return doMonitor;
+  if (COMO_SITES.has(f) || f === "tradingview" || f === "agentes" || f === "indicadores") return doMonitor;
   // os dois monitores publicam o mesmo sinal de canal: conta uma vez só (mesmo canal, ativo, lado e até 10 min de diferença)
   const vistos = [];
   return doMonitor.sort((a, b) => (b.fonte === f) - (a.fonte === f)).filter((r) => {
@@ -3840,7 +3849,7 @@ function unidadeDeResultados(f, nome, linhas, abertos, prefixo = "", categoria =
   if (TEORICO_TROCA_PARA_EXECUTADO && !prefixo && !categoria && nome !== "Consenso") hist = comOrdensOrfas(hist, (o) => o.pagina === f && (nome === TODOS || o.unidade === nome));
   const m = metricasDoSaldo(linhas, hist, prefixo);
   const ops = m.ops;
-  const base =nome === TODOS ? `Soma de todos os ${SUBSTANTIVO[f][1]} do ${FONTES[f]}${COMO_SITES.has(f) || f === "tradingview" || f === "agentes" ? "" : " (sem o consenso, que repete os mesmos sinais)"}` : nome === "Consenso" ? "Sinais de consenso entre canais" : f === "sites" ? "Sinais publicados pelo site" : f === "telegram" ? "Sinais publicados no canal do Telegram" : f === "tradingview" ? "Sinais deste layout do TradingView" : f === "agentes" ? "Sinais deste agente" : `Sinal do canal no ${FONTES[f]}`;
+  const base =nome === TODOS ? `Soma de todos os ${SUBSTANTIVO[f][1]} do ${FONTES[f]}${COMO_SITES.has(f) || f === "tradingview" || f === "agentes" || f === "indicadores" ? "" : " (sem o consenso, que repete os mesmos sinais)"}` : nome === "Consenso" ? "Sinais de consenso entre canais" : f === "sites" ? "Sinais publicados pelo site" : f === "telegram" ? "Sinais publicados no canal do Telegram" : f === "tradingview" ? "Sinais deste layout do TradingView" : f === "agentes" ? "Sinais deste agente" : `Sinal do canal no ${FONTES[f]}`;
   return Object.assign(unidadeDeOps(f, nome, ops, abertos, prefixo + base, { sinais: linhas.length + abertos.length, ...extraDoCtx(), ...m.extra }),
     { historico: hist, historicoTipo: "placar" });
 }
@@ -4638,7 +4647,7 @@ function render(forcar = true) {
   rotaRenderizada = chaveRota(rota);
   if (nova) { histFiltro = "padrao"; histLimite = HIST_PASSO; histOrdem = { col: null, dir: -1 }; histAtivo = ""; histLado = ""; histOrigem = ""; listasAbertas.clear(); }  // cada página abre o histórico do início
   // contexto da tela (lente) e do menu: nas telas do monitor os dois coincidem; nas outras o menu segue o último contexto escolhido
-  const doMonitor = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem"].includes(rota.tipo);
+  const doMonitor = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "calibragem", "indicadores"].includes(rota.tipo);
   ctxLente = rota.tipo === "comparar" ? "todos" : doMonitor ? rota.ctx : "forex";
   ctxAtual = doMonitor ? (rota.tipo === "comparar" ? "todos" : rota.ctx) : ctxLembrado;
   estado = ctxLente === "todos" ? estadoBruto : lente(estadoBruto, ctxLente);
@@ -4668,7 +4677,7 @@ function render(forcar = true) {
   let corpo = rota.tipo === "ambientes" && typeof vistaAmbientes === "function" ? vistaAmbientes()
     : ambAtual === "real" && doMonitor && estadoBruto.realIndisponivel && typeof vistaRealIndisponivel === "function" ? vistaRealIndisponivel()
     : rota.tipo === "projeto" ? vistaProjeto(rota.id) : rota.tipo === "monitor" ? vistaMonitor() : rota.tipo === "comparar" ? vistaComparar(rota.visao)
-    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "calibragem" && typeof vistaCalibragem === "function" ? vistaCalibragem(rota.ctx) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta, rota.aba) : vistaGeral();
+    : rota.tipo === "saude" && typeof vistaSaude === "function" ? vistaSaude(rota.aba) : rota.tipo === "termometro" ? vistaTermometro() : rota.tipo === "comandos" ? vistaComandos(rota.fonte) : rota.tipo === "auditoria" && typeof vistaAuditoria === "function" ? vistaAuditoria(rota.ctx) : rota.tipo === "estrategias" && typeof vistaEstrategias === "function" ? vistaEstrategias(rota.ctx) : rota.tipo === "calibragem" && typeof vistaCalibragem === "function" ? vistaCalibragem(rota.ctx) : rota.tipo === "indicadores" && typeof vistaIndicadores === "function" ? vistaIndicadores(rota.ctx) : rota.tipo === "analise" ? vistaAnalise(rota.fonte, rota.id, rota.modo, rota.conta, rota.aba) : vistaGeral();
   if (comPeriodo) corpo = corpo.replaceAll("nos últimos 30 dias", periodoDias ? `nos últimos ${periodoDias} dias` : "hoje (desde 00:00 UTC)").replaceAll("últimos 30 dias", textoPeriodo()).replaceAll("· 30 dias<", `· ${periodoDias ? `${periodoDias} dias` : "hoje"}<`);
   if (typeof ambAvisoDaPagina === "function" && doMonitor) corpo = corpo.replace(/(<main[^>]*>)/, (m) => m + ambAvisoDaPagina(rota));
   const app = document.getElementById("app");
@@ -4684,7 +4693,7 @@ function render(forcar = true) {
   montarIndice(app, rota);
   restaurarMenu(focoMenu);
   abertos?.size && detalhesComChave(app).forEach(([d, k]) => { if (abertos.has(k)) d.open = abertos.get(k); });
-  document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "calibragem" ? "Calibragem · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
+  document.title = rota.tipo === "projeto" ? `${PROJETOS[rota.id].nome} · Central de Comando` : rota.tipo === "monitor" ? "Monitor · Central de Comando" : rota.tipo === "saude" ? "Saúde · Central de Comando" : rota.tipo === "estrategias" ? "Estratégias · Central de Comando" : rota.tipo === "calibragem" ? "Calibragem · Central de Comando" : rota.tipo === "indicadores" ? "Indicadores · Central de Comando" : rota.tipo === "termometro" ? "Termômetro · Central de Comando" : rota.tipo === "comandos" ? "Comandos · Central de Comando" : rota.tipo === "auditoria" ? "Auditoria · Central de Comando" : rota.tipo === "historico" ? "Histórico · Central de Comando" : rota.tipo === "comparar" ? "Comparar mercados · Central de Comando" : rota.tipo === "analise" ? `${FONTES[rota.fonte] ?? "Consolidado"}${rota.ctx === "forex" ? "" : ` · ${NOME_CTX[rota.ctx]}`} · Central de Comando` : "Central de Comando";
   if (doMonitor || rota.tipo === "ambientes") document.title = `${rota.tipo === "ambientes" ? "DEMO × REAL" : ambAtual === "real" ? "REAL" : "DEMO"} · ${document.title}`;
   if (typeof ambAposRender === "function") ambAposRender(app);
   if (nova) {

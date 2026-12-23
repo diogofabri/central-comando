@@ -7,7 +7,7 @@
 // Regra da tela: nada soma nem sobrepõe os dois ambientes fora da página Comparar, e o ambiente nunca é dito só por cor.
 
 const AMB = { demo: { nome: "Demo", maquina: "VPS", conta: "conta demo" }, real: { nome: "Real", maquina: "PC", conta: "conta real" } };
-const AMB_PAGINAS = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "ambientes"];
+const AMB_PAGINAS = ["monitor", "analise", "termometro", "comparar", "comandos", "historico", "auditoria", "estrategias", "indicadores", "ambientes"];
 const AMB_PC_VIVO_MS = 5 * 60e3;  // sem batimento do PC há mais que isto = "sem sinal"
 const AMB_CONTAS = { forex: "ActivTrades e Capital.com", bovespa: "CLEAR" };
 let ambBusca = "", ambSoLigados = false, ambDesfazer = null;
@@ -191,7 +191,7 @@ function ambEstadoNoPc(real, ctx, i, pc) {
   const doCanal = (real?.monitorItens ?? []).filter((x) => ctxDe(x.fonte) === ctx && baseDe(x.fonte) === i.pagina && (ambLimpar(x.nome) === i.chave || ambLimpar(x.item) === i.chave || bate(x)));
   const it = doCanal.find((x) => x.ativo && x.estado === "analisando") ?? doCanal.find((x) => x.ativo);
   if (it?.ativo) return ["good", it.estado === "analisando" ? "analisando" : "live aberta", "check"];
-  return ["muted", ["agentes", "tradingview", "sites", "telegram"].includes(i.pagina) ? "na próxima rodada" : "aguardando a live", "clock"];
+  return ["muted", ["agentes", "tradingview", "sites", "telegram", "indicadores"].includes(i.pagina) ? "na próxima rodada" : "aguardando a live", "clock"];
 }
 const ambTemRegra = (real, ctx, i) => (real?.estrategias ?? []).some((x) => x.contexto === ctx && x.fonte === i.pagina && x.escopo === "item"
   && x.situacao === "vigente" && ambLimpar(x.item) === i.chave && x.evidencia?.leitura);
