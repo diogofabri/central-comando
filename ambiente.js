@@ -179,10 +179,17 @@ const ambEstrela = (rec) => {
 const ambDinTxt = (rot, porMoeda) => Object.entries(porMoeda ?? {}).map(([m, d]) =>
   ` · ${rot}: <b class="${corV(d.v)}">${moedaConta(m)(d.v)}</b> em ${d.n}`).join("");
 const ambLigado = (real, ctx, pagina, chave) => (real?.canaisLigados?.[`${pagina}${sufixoDe(ctx)}`] ?? []).some((c) => ambLimpar(c) === chave);
-// estado do canal no PC: a live aberta, esperando a live ou esperando o próprio PC
+// estado do canal: a live aberta, esperando a live ou esperando o próprio PC.
+// 23/12/2026 (pedido do Diogo): com a ponte real no VPS (`fontesDoVps`), quem lê as lives é o VPS e os itens já vêm
+// do Demo; o selo "aguardando o PC" só vale quando é o PC que opera as fontes. Antes, com o PC desligado desde 10/12,
+// todo canal ligado mostrava "aguardando o PC" embora o VPS estivesse lendo e a ponte executando.
+const ambChaveSolta = (u) => ambLimpar(String(u ?? "").split(":").pop()).replace(/~\d+$/, "").replace(/[^\p{L}\p{N}#]/gu, "");
 function ambEstadoNoPc(real, ctx, i, pc) {
-  if (!pc.vivo) return ["muted", "aguardando o PC", "clock"];
-  const it = (real?.monitorItens ?? []).find((x) => ctxDe(x.fonte) === ctx && baseDe(x.fonte) === i.pagina && (ambLimpar(x.nome) === i.chave || ambLimpar(x.item) === i.chave));
+  if (!pc.vivo && !real?.fontesDoVps) return ["muted", "aguardando o PC", "clock"];
+  const alvo = ambChaveSolta(i.chave);
+  const bate = (x) => [x.nome, x.item, String(x.nome ?? "").split(" · ")[0]].some((n) => { if (!n) return false; const k = ambChaveSolta(n); return k === alvo || k.split("#")[0] === alvo; });
+  const doCanal = (real?.monitorItens ?? []).filter((x) => ctxDe(x.fonte) === ctx && baseDe(x.fonte) === i.pagina && (ambLimpar(x.nome) === i.chave || ambLimpar(x.item) === i.chave || bate(x)));
+  const it = doCanal.find((x) => x.ativo && x.estado === "analisando") ?? doCanal.find((x) => x.ativo);
   if (it?.ativo) return ["good", it.estado === "analisando" ? "analisando" : "live aberta", "check"];
   return ["muted", ["agentes", "tradingview", "sites", "telegram"].includes(i.pagina) ? "na próxima rodada" : "aguardando a live", "clock"];
 }
