@@ -22,7 +22,8 @@ const IND_LADO = { 1: "só compra", 2: "só venda" };
 const IND_DEMO = () => {
   const agora = Date.now(), iso = (min) => new Date(agora - min * 6e4).toISOString();
   const item = (unidade, nome, simbolo, tf, extra) => ({ unidade, nome, simbolo, tf, aprovado: true, online: true, motivo: "", lado_config: 0,
-    moeda: "EUR", lote: 0.01, conta: 1000001, servidor: "Corretora-Demo", vela: iso(3), sem_alvo: false, fechadas: [], ...extra });
+    moeda: "EUR", lote: 0.01, conta: 1000001, servidor: "Corretora-Demo", vela: iso(3), sem_alvo: false, fechadas: [],
+    janela: { relogio: "activtrades", dia_todo: false, inicio_min: 300, fim_min: 780, nota: "" }, ...extra });
   return { atualizado_em: iso(1), itens: [
     item("Supertrend-GOLD-M5", "Supertrend + média 200", "GOLD", "M5", { regra: "ST 10/3 + média 200 | alvo 3.0R | o dia todo", ops: 830, wins: 266, liquido: 2509.88, fator: 1.28, ops90: 135, liquido90: 459.99, fator90: 1.37 }),
     item("Supertrend-SILVER-H1", "Supertrend + média 200", "SILVER", "H1", { regra: "ST 10/3 + média 200 | alvo 3.0R | 00 às 10 h", lado_config: 1, ops: 130, wins: 41, liquido: 1913.42, fator: 1.74, ops90: 4, liquido90: -255.63, fator90: 0 }),
@@ -97,6 +98,31 @@ function indSituacao(i, sinal, vivas) {
   return `${selo}<div class="meta">${linhas.join(" · ")}</div>`;
 }
 
+// Horário em que a estratégia pode dar sinal (24/12/2026, pedido do Diogo). O monitor publica a janela lida do preset,
+// em minutos do dia no relógio em que a regra foi medida: "activtrades" (hora da Europa Central) ou "ny" (Nova York).
+// A página converte para Lisboa e Brasília pelo fuso de hoje e diz se a janela está aberta agora. A janela limita só a
+// ENTRADA: a operação aberta segue até o stop, o alvo ou a saída por tempo. Mercado fechado não entra na conta.
+const IND_FUSO = { activtrades: "Europe/Berlin", ny: "America/New_York" };
+function indFusoMin(tz) {
+  const d = new Date(Math.floor(Date.now() / 6e4) * 6e4);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - d.getTime()) / 6e4);
+}
+const indHM = (m) => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+function indJanela(i) {
+  const j = i.janela;
+  if (!j) return `<span class="muted">—</span>`;
+  const nota = j.nota ? ` · ${esc(j.nota)}` : "";
+  if (j.dia_todo) return `<b>O dia todo</b><div class="meta">sem limite de horário, com o mercado aberto${nota}</div>`;
+  const origem = indFusoMin(IND_FUSO[j.relogio] ?? IND_FUSO.activtrades);
+  const faixa = (tz) => { const d = indFusoMin(tz) - origem; return j.inicio_min === j.fim_min ? indHM(j.inicio_min + d) : `${indHM(j.inicio_min + d)} às ${indHM(j.fim_min + d)}`; };
+  const agora = ((Date.now() / 6e4 + origem) % 1440 + 1440) % 1440, dur = (j.fim_min - j.inicio_min + 1440) % 1440;
+  const selo = !dur ? "" : (agora - j.inicio_min + 1440) % 1440 < dur ? ` ${htmlBadge("success", "aberta agora")}` : ` <span class="muted">fechada agora</span>`;
+  const origemTxt = j.relogio === "ny" ? "Nova York" : "Europa Central (relógio da medida)";
+  return `<b>${faixa("Europe/Lisbon")}</b> Lisboa${selo}<div class="meta">Brasília ${faixa("America/Sao_Paulo")} · ${origemTxt} ${faixa(IND_FUSO[j.relogio] ?? IND_FUSO.activtrades)}${nota}</div>`;
+}
+
 function indLinha(i, ordens, sinais) {
   const minhas = ordens.filter((o) => o.unidade === i.unidade);
   const vivas = minhas.filter(indViva), fechadas = minhas.filter((o) => o.status === "fechada" && o.resultado != null);
@@ -113,6 +139,7 @@ function indLinha(i, ordens, sinais) {
     <td class="esq" data-rot="Indicador"><b>${esc(i.nome ?? i.indicador ?? i.unidade)}</b> · ${esc(i.simbolo)} ${esc(i.tf)}<div class="meta">nome na ordem: ${esc(i.unidade)}</div></td>
     <td class="esq" data-rot="Situação">${indSituacao(i, sinal, vivas)}</td>
     <td class="esq" data-rot="Regra">${esc(i.regra ?? "—")}${lado}</td>
+    <td class="esq" data-rot="Horário dos sinais">${indJanela(i)}</td>
     <td data-rot="Teste no gráfico">${teste}</td>
     <td data-rot="Últimos 90 dias">${d90}</td>
     <td data-rot="Ordens da conta">${reais}</td>
@@ -126,7 +153,7 @@ function indLista(v, ordens, sinais) {
   const itens = [...v.itens].sort((a, b) => peso(a) - peso(b) || String(a.simbolo).localeCompare(String(b.simbolo)) || String(a.unidade).localeCompare(String(b.unidade)));
   const conta = ambAtual === "real" ? "real" : "demo";
   return `<div class="rolagem"><table class="tabela vira-lista">
-    <thead><tr><th scope="col" class="esq">Indicador</th><th scope="col" class="esq">Situação</th><th scope="col" class="esq">Regra</th>
+    <thead><tr><th scope="col" class="esq">Indicador</th><th scope="col" class="esq">Situação</th><th scope="col" class="esq">Regra</th><th scope="col" class="esq">Horário dos sinais</th>
       <th scope="col">Teste no gráfico</th><th scope="col">Últimos 90 dias</th><th scope="col">Ordens da conta ${conta}</th><th scope="col">Gatilho de ordens</th></tr></thead>
     <tbody>${itens.map((i) => indLinha(i, ordens, sinais)).join("")}</tbody></table></div>`;
 }
